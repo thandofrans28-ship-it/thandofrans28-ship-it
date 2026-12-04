@@ -1,5 +1,5 @@
 {
-  "version": "stable-1",
+  "version": "stable-2",
   "_note": "Current stable generation settings. The improvement loop may only change keys listed in config/improvement-policy.json 'tunable'. Previous versions are kept in config/history/.",
   "pipeline": {
     "max_retries": 2
@@ -8,7 +8,7 @@
     "loop_crossfade_s": 4.0,
     "fade_in_s": 3.0,
     "fade_out_s": 5.0,
-    "thunder_min_attack_s": 0.08
+    "thunder_min_attack_s": 0.6
   },
   "music": {
     "reverb_scale": 1.0
