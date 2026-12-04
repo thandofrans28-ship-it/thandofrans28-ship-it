@@ -20,7 +20,7 @@
 | Thunderstorm 90 s benchmark | pass rate | 0/1 (benchmark pass rate 0.8) | pass → benchmark 1.0 |
 | Laptop validation | `run.ps1 -Mode test` passes on Windows | not run | 62/62 pass |
 | Demo time on laptop | `run.ps1 -Mode demo` wall time | 340 s / 1.4 GB peak in the cloud container; laptop unknown | < 10 min, peak RAM < 2 GB |
-| Thunderstorm first-try pass rate | share of candidates passing QA on attempt 1 | 2 of 6 in an early run (before the margin fix) | ≥ 80 % |
+| Thunderstorm first-try pass rate | share of candidates passing QA on attempt 1 | 0 of 6 on the 90 s brief (stable-2) | ≥ 80 % |
 | Music variety | mean pairwise fingerprint distance across 10 same-style seeds | not yet benchmarked | track and raise |
 | Human ratings | 1–5 listening score per approved release, stored in the manifest | none | ≥ 4 average before any publishing |
 | OmniRoute | verified free routes in the registry | 0 | ≥ 1, logged with its test |
