@@ -13,5 +13,16 @@ Scoring: technical gate score per brief (max 115: 100 for gates, plus up to 15 f
 
 Rollback for #4: copy `config/history/stable-1.json` to `config/stable.json`.
 
+## Manual generator experiments (laptop, 2026-12-04)
+
+**U1: underwater low cut and detail** (`benchmarks/experiments/underwater-ab.json`, results in `reports/experiments/underwater-ab.json`).
+- Problem: the cloud demo's `deep-underwater-soundscape-102000` puts 12.0 % of its power below 20 Hz. Root cause: the `UnderwaterLayer` bed is brown noise with a lowpass and no low cut.
+- Hypothesis: a 25 Hz 2nd-order high-pass on the bed removes most of that energy without changing loudness, peak or gates.
+- Result (seed 102000): sub-20 Hz 12.04 % → **1.58 %**; LUFS −23.0 → −23.0; true peak −6.18 → −5.74 dBTP; clicks 0 → 0; all gates pass. **Promoted** into the `deep_underwater` preset. The engine default is unchanged.
+- Variant B (`detail: 0.6`), seed 102001 compared with stable at the same seed: power above 2 kHz 0.009 % → 0.180 %; sub-20 Hz 15.07 % → 2.05 %; spectral flux 2.33 → 1.90; passes. **Not promoted**: choosing between A and B is a listening decision for Thando.
+- Side finding: the pipeline's novelty term looks at earlier releases, so re-running a brief after its own release picks a different candidate (102001 instead of 102000). Output reproduces exactly only when the release history is the same.
+
+**T1: thunder peak cap** (laptop). Measured: thunder strikes peak at 2.8–8.1 against a rain-and-wind bed that peaks at 0.70 (RMS 0.066), which is 32–42 dB higher. Added an opt-in `peak_cap` per strike (pure gain, applied after the reverb) and the tunable `ambient.thunder_peak_cap` [1.0, 2.0]. Measured through the bounded `improve` loop (1 cycle): benchmark score 94.678 → **107.934**, pass rate 0.8 → **1.0** (bench-thunderstorm now passes), held-out 109.501 → 109.501. **Promoted → stable-3.** Rollback: copy `config/history/stable-2.json` to `config/stable.json`. The open finding below is resolved.
+
 ## Open finding
 `bench-thunderstorm` (90 s) fails on every candidate under both stable-1 and stable-2: loudness lands at −26 to −34 LUFS against the −23 ±1 target, and some candidates also show abrupt rises of 10–26 dB/100 ms. The ambient profile has no limiter, so gain is capped by the −1 dBTP ceiling, and thunder peaks are far above the average level. None of the tunable settings can fix this. It needs a generator change (peak control inside the thunder layer), not a looser gate. See [[Failed Experiments]].

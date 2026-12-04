@@ -66,7 +66,7 @@ def _options():
 def _releases():
     out = []
     for m in sorted((ROOT / "releases").glob("*/manifest.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        d = json.loads(m.read_text())
+        d = json.loads(m.read_text(encoding="utf-8"))
         out.append({"job": d["job"], "title": d.get("title"), "engine": d["engine"], "status": d["status"],
                     "release_ready": d["release_ready"], "files": d.get("files"), "assets": d.get("assets"),
                     "created": d.get("created_utc"), "candidates": d.get("candidates"),
@@ -105,7 +105,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, _releases())
         if path.startswith("/api/releases/"):
             p = ROOT / "releases" / unquote(path.split("/")[3]) / "manifest.json"
-            return self._send(200, json.loads(p.read_text())) if p.exists() else self._send(404, {"error": "not found"})
+            return self._send(200, json.loads(p.read_text(encoding="utf-8"))) if p.exists() else self._send(404, {"error": "not found"})
         if path == "/api/status":
             from app.integrations.status import report
             return self._send(200, report())
@@ -187,8 +187,8 @@ def stop() -> dict:
     """Stop the dashboard: polite HTTP shutdown first, then terminate the PID."""
     if not PIDFILE.exists():
         return {"stopped": False, "reason": "no dashboard PID file; nothing running"}
-    pid = int(PIDFILE.read_text())
-    port = int(PORTFILE.read_text()) if PORTFILE.exists() else 8765
+    pid = int(PIDFILE.read_text(encoding="utf-8"))
+    port = int(PORTFILE.read_text(encoding="utf-8")) if PORTFILE.exists() else 8765
     try:
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/stop", data=b"{}",
                                                       method="POST"), timeout=3)

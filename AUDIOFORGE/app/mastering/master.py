@@ -22,7 +22,7 @@ PROFILES_PATH = ROOT / "config" / "mastering-profiles.json"
 
 
 def load_profiles() -> dict:
-    return json.loads(PROFILES_PATH.read_text())["profiles"]
+    return json.loads(PROFILES_PATH.read_text(encoding="utf-8"))["profiles"]
 
 
 def limiter(x: np.ndarray, sr: int, ceiling_db: float, lookahead_ms: float = 5.0,

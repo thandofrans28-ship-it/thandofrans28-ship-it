@@ -201,6 +201,43 @@
       "mean_score": 94.678,
       "mean_candidates": 2.8,
       "total_seconds": 81.25
+    },
+    "stable-2:heldout:scoring-v2": {
+      "label": "stable-2-heldout",
+      "folder": "heldout",
+      "rows": [
+        {
+          "id": "held-fireside",
+          "passed": true,
+          "score": 110.0,
+          "candidates_rendered": 2,
+          "seconds": 38.67,
+          "lufs": -23.0,
+          "loop_jump": null
+        },
+        {
+          "id": "held-music-amapiano",
+          "passed": true,
+          "score": 109.72,
+          "candidates_rendered": 2,
+          "seconds": 40.69,
+          "lufs": -14.14,
+          "loop_jump": null
+        },
+        {
+          "id": "held-storm-loop",
+          "passed": true,
+          "score": 108.783,
+          "candidates_rendered": 2,
+          "seconds": 53.51,
+          "lufs": -23.0,
+          "loop_jump": 0.097
+        }
+      ],
+      "pass_rate": 1.0,
+      "mean_score": 109.501,
+      "mean_candidates": 2.0,
+      "total_seconds": 132.87
     }
   },
   "experiments": [
@@ -346,6 +383,47 @@
       },
       "heldout": null,
       "free_agent_suggestions": "none: no verified free agent route available"
+    },
+    {
+      "utc": "2026-12-04T20:44:47.688511+00:00",
+      "stable_version": "stable-2",
+      "scoring_version": 2,
+      "key": "ambient.thunder_peak_cap",
+      "value": 1.0,
+      "previous": null,
+      "decision": "promoted",
+      "reason": "benchmark score +13.256, held-out -0.000, pass rates held",
+      "benchmark": {
+        "stable": {
+          "pass_rate": 0.8,
+          "mean_score": 94.678,
+          "mean_candidates": 2.8,
+          "total_seconds": 81.25
+        },
+        "experimental": {
+          "pass_rate": 1.0,
+          "mean_score": 107.934,
+          "mean_candidates": 2.0,
+          "total_seconds": 296.43
+        }
+      },
+      "heldout": {
+        "stable": {
+          "pass_rate": 1.0,
+          "mean_score": 109.501,
+          "mean_candidates": 2.0,
+          "total_seconds": 132.87
+        },
+        "experimental": {
+          "pass_rate": 1.0,
+          "mean_score": 109.501,
+          "mean_candidates": 2.0,
+          "total_seconds": 130.17
+        }
+      },
+      "free_agent_suggestions": "none: no verified free agent route available",
+      "new_stable_version": "stable-3",
+      "rollback": "copy config/history/stable-2.json to config/stable.json"
     }
   ]
 }

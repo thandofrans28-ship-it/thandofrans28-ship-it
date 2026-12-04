@@ -34,17 +34,17 @@ STABLE = ROOT / "config" / "stable.json"
 
 
 def load_settings(path: Path | None = None) -> dict:
-    return json.loads((path or STABLE).read_text())
+    return json.loads((path or STABLE).read_text(encoding="utf-8"))
 
 
 def log(event: dict):
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG, "a") as f:
+    with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **event}, default=str) + "\n")
 
 
 def _load_index(path: Path = INDEX) -> dict:
-    return json.loads(path.read_text()) if path.exists() else {"fingerprints": {}}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"fingerprints": {}}
 
 
 def _save_index(idx: dict, path: Path = INDEX):
@@ -126,7 +126,7 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
     settings = settings or load_settings()
     t0 = time.time()
     p = plan(brief)
-    profiles = json.loads((ROOT / "config" / "mastering-profiles.json").read_text())["profiles"]
+    profiles = json.loads((ROOT / "config" / "mastering-profiles.json").read_text(encoding="utf-8"))["profiles"]
     prof = profiles[p["profile"]]
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     job = brief.get("id") or f"{p['engine']}-{stamp}-s{p['seed']}"
@@ -158,8 +158,10 @@ def _render_candidate(p, seed, path, settings):
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),
             "progression": comp.progression_roman, "sections": comp.sections, "motif": comp.motif,
             "repetition_ratio": round(theory.repetition_ratio(comp), 3), "note_count": len(comp.notes)}}
-    layers = [dict(l, min_attack_s=settings["ambient"].get("thunder_min_attack_s", 0.08))
-              if l["type"] == "thunder" else l for l in p["layers"]]
+    thunder = {"min_attack_s": settings["ambient"].get("thunder_min_attack_s", 0.08)}
+    if settings["ambient"].get("thunder_peak_cap"):
+        thunder["peak_cap"] = settings["ambient"]["thunder_peak_cap"]
+    layers = [dict(l, **thunder) if l["type"] == "thunder" else l for l in p["layers"]]
     info = ambient.render_soundscape(layers, p["duration"], path, sr, seed, loop=p["loop"],
                                      crossfade=settings["ambient"]["loop_crossfade_s"],
                                      **{k: v for k, v in _fades(p, settings, raw=True).items()})

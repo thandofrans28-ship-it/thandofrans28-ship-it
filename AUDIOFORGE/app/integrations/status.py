@@ -22,14 +22,14 @@ def omniroute_detected() -> dict:
 
 
 def free_agents_available() -> list:
-    reg = json.loads(REGISTRY.read_text())
+    reg = json.loads(REGISTRY.read_text(encoding="utf-8"))
     return [r for r in reg.get("routes", []) if r.get("verified_free")]
 
 
 def report() -> dict:
-    deps = json.loads((ROOT / "config" / "dependency-register.json").read_text())["runtime"]
+    deps = json.loads((ROOT / "config" / "dependency-register.json").read_text(encoding="utf-8"))["runtime"]
     releases = sorted((ROOT / "releases").glob("*/manifest.json"), key=lambda p: p.stat().st_mtime)
-    last = json.loads(releases[-1].read_text()) if releases else None
+    last = json.loads(releases[-1].read_text(encoding="utf-8")) if releases else None
     du = shutil.disk_usage(ROOT)
     from app.dashboard.server import PIDFILE
     return {

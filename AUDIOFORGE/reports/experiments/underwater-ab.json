@@ -1,0 +1,113 @@
+[
+  {
+    "id": "exp-uw-A0-stable",
+    "job": "exp-uw-A0-stable",
+    "status": "AWAITING_HUMAN_APPROVAL",
+    "release_ready": true,
+    "selected_seed": 102001,
+    "elapsed_s": 228.6,
+    "audit": {
+      "integrated_lufs": -23.0,
+      "true_peak_dbtp": -6.16,
+      "max_rise_db_per_100ms": 14.06,
+      "click_events": 0,
+      "lr_correlation": 0.174,
+      "mono_folddown_loss_db": 2.31,
+      "spectral_centroid_hz": 92.1,
+      "rolloff85_hz": 173.6,
+      "band_energy_pct": {
+        "0-20Hz": 15.0722,
+        "20-60Hz": 40.6563,
+        "60-250Hz": 36.4482,
+        "250-500Hz": 6.9007,
+        "500-2000Hz": 0.9138,
+        "2000-6000Hz": 0.0088,
+        "6000-22050Hz": 0.0
+      },
+      "repetition": {
+        "blocks": 60,
+        "max_spectral_similarity": 0.999,
+        "at_s": [
+          66.0,
+          114.0
+        ],
+        "max_block_corr": 0.089,
+        "spectral_flux": 2.329
+      }
+    }
+  },
+  {
+    "id": "exp-uw-A-dark",
+    "job": "exp-uw-A-dark",
+    "status": "AWAITING_HUMAN_APPROVAL",
+    "release_ready": true,
+    "selected_seed": 102000,
+    "elapsed_s": 117.9,
+    "audit": {
+      "integrated_lufs": -23.0,
+      "true_peak_dbtp": -5.74,
+      "max_rise_db_per_100ms": 13.07,
+      "click_events": 0,
+      "lr_correlation": 0.161,
+      "mono_folddown_loss_db": 2.36,
+      "spectral_centroid_hz": 157.5,
+      "rolloff85_hz": 290.7,
+      "band_energy_pct": {
+        "0-20Hz": 1.5826,
+        "20-60Hz": 28.5973,
+        "60-250Hz": 47.1445,
+        "250-500Hz": 20.1348,
+        "500-2000Hz": 2.5338,
+        "2000-6000Hz": 0.007,
+        "6000-22050Hz": 0.0
+      },
+      "repetition": {
+        "blocks": 60,
+        "max_spectral_similarity": 0.999,
+        "at_s": [
+          24.0,
+          100.0
+        ],
+        "max_block_corr": 0.062,
+        "spectral_flux": 2.248
+      }
+    }
+  },
+  {
+    "id": "exp-uw-B-detailed",
+    "job": "exp-uw-B-detailed",
+    "status": "AWAITING_HUMAN_APPROVAL",
+    "release_ready": true,
+    "selected_seed": 102001,
+    "elapsed_s": 203.9,
+    "audit": {
+      "integrated_lufs": -23.0,
+      "true_peak_dbtp": -6.34,
+      "max_rise_db_per_100ms": 14.16,
+      "click_events": 0,
+      "lr_correlation": 0.154,
+      "mono_folddown_loss_db": 2.39,
+      "spectral_centroid_hz": 123.8,
+      "rolloff85_hz": 214.0,
+      "band_energy_pct": {
+        "0-20Hz": 2.0532,
+        "20-60Hz": 38.0029,
+        "60-250Hz": 48.771,
+        "250-500Hz": 9.6208,
+        "500-2000Hz": 1.3719,
+        "2000-6000Hz": 0.1794,
+        "6000-22050Hz": 0.0008
+      },
+      "repetition": {
+        "blocks": 60,
+        "max_spectral_similarity": 0.998,
+        "at_s": [
+          16.0,
+          46.0
+        ],
+        "max_block_corr": -0.026,
+        "spectral_flux": 1.901
+      }
+    }
+  }
+]

@@ -26,7 +26,7 @@ def _print(obj):
 def cmd_produce(a):
     from app.core.pipeline import produce
     if a.brief:
-        brief = json.loads(Path(a.brief).read_text())
+        brief = json.loads(Path(a.brief).read_text(encoding="utf-8"))
     else:
         brief = {"engine": a.engine, "duration": a.duration, "seed": a.seed, "variations": a.variations,
                  "loop": a.loop, "video": not a.no_video}
@@ -58,7 +58,7 @@ def cmd_qa(a):
 
 def cmd_demo(a):
     from app.core.pipeline import produce
-    briefs = json.loads((ROOT / "benchmarks" / "acceptance.json").read_text())["briefs"]
+    briefs = json.loads((ROOT / "benchmarks" / "acceptance.json").read_text(encoding="utf-8"))["briefs"]
     results = []
     for b in briefs:
         print(f"== {b['id']}", file=sys.stderr)
@@ -82,7 +82,7 @@ def cmd_status(a):
 def cmd_list(a):
     rows = []
     for m in sorted((ROOT / "releases").glob("*/manifest.json")):
-        d = json.loads(m.read_text())
+        d = json.loads(m.read_text(encoding="utf-8"))
         rows.append({"job": d["job"], "title": d.get("title"), "engine": d["engine"], "status": d["status"],
                      "approved": d.get("approved_by_human", False)})
     _print(rows)
@@ -91,14 +91,14 @@ def cmd_list(a):
 def _set_approval(job: str, approved: bool, reason: str | None):
     from datetime import datetime, timezone
     p = ROOT / "releases" / job / "manifest.json"
-    d = json.loads(p.read_text())
+    d = json.loads(p.read_text(encoding="utf-8"))
     if approved and not d["release_ready"]:
         raise SystemExit(f"{job} is not release-ready (QA or rights failed); it cannot be approved")
     d["approved_by_human"] = approved
     d["status"] = "APPROVED_BY_HUMAN" if approved else "REJECTED_BY_HUMAN"
     d.setdefault("review_log", []).append({"approved": approved, "reason": reason,
                                            "utc": datetime.now(timezone.utc).isoformat()})
-    p.write_text(json.dumps(d, indent=2, default=str))
+    p.write_text(json.dumps(d, indent=2, default=str), encoding="utf-8")
     return {"job": job, "status": d["status"]}
 
 

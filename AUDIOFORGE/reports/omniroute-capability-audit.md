@@ -14,8 +14,20 @@ Date: 2026-12-04 · Source: research note `vault/.../01 - Research/AI Agent Rese
 | Paid-fallback risk | **Yes.** README: "fall back across 4 provider tiers while an eligible healthy target remains" (Subscription, API Key, Cheap, Free). Only `auto/subscription` "fails closed" | VERIFIED (README) |
 | Some free tiers need a card | e.g. Cerebras (per README / provider notes) | LIKELY |
 
-## What could not be checked
-- **Your OmniRoute installation.** It is on your Windows laptop; this cloud session could not reach the laptop. So: no provider list, no model list, no context limits, no test requests, no latency numbers. Nothing here is invented to fill that gap.
+## Local check on the laptop (2026-12-04)
+- `omniroute --version`: **3.8.50**. Server answering on `localhost:20128`.
+- `omniroute providers list` (names only, no keys read or printed): 11 active connections: aihorde,
+  cloudflare-ai, deepseek, gemini, groq, mistral, moonshot ("Kimi Primary"), ollama-cloud, openai,
+  openrouter, zai.
+- Real CLI commands exist for the next step: `providers test <name>`, `models <provider>`, `quota`,
+  `cost`, and `simulate` (a dry run that calls nothing upstream). `omniroute auth` exports **decrypted credentials**, so never run it.
+- **No test request was sent.** A route is free only if the provider's free tier is confirmed and no
+  card or paid key sits behind that connection. Only Thando can see the billing state. openai,
+  deepseek, moonshot and zai are usually pay-as-you-go APIs, so a request through them may cost money.
+- Result: the registry still holds 0 routes. AUDIOFORGE runs fully without OmniRoute.
+
+## What the cloud session could not check
+- Your OmniRoute installation (it ran in a container). Superseded by the local check above.
 
 ## Decision
 1. AUDIOFORGE never sends requests to OmniRoute automatically. `app/integrations/status.py` only checks whether the CLI is on PATH and whether port 20128 is open.

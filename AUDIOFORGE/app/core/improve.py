@@ -42,7 +42,7 @@ def _set(d, dotted, v):
 
 
 def evaluate(settings: dict, folder: str, label: str) -> dict:
-    briefs = [json.loads(p.read_text()) for p in sorted((ROOT / "benchmarks" / folder).glob("*.json"))]
+    briefs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "benchmarks" / folder).glob("*.json"))]
     out_root = RUNS / label
     if out_root.exists():
         shutil.rmtree(out_root)
@@ -69,7 +69,7 @@ def evaluate(settings: dict, folder: str, label: str) -> dict:
 
 
 def _results() -> dict:
-    return json.loads(RESULTS.read_text()) if RESULTS.exists() else {"baselines": {}, "experiments": []}
+    return json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.exists() else {"baselines": {}, "experiments": []}
 
 
 def _baseline(settings, res, folder):
@@ -94,7 +94,7 @@ def next_experiment(settings, policy, res):
 
 
 def run_cycles(cycles: int = 1, budget_s: float | None = None) -> dict:
-    policy = json.loads(POLICY.read_text())
+    policy = json.loads(POLICY.read_text(encoding="utf-8"))
     cycles = max(0, min(cycles, policy["max_cycles_hard_cap"]))
     budget_s = budget_s or policy["default_budget_s"]
     t0 = time.time()
@@ -175,6 +175,7 @@ def _append_history(rec):
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             path.write_text(head if path == HISTORY_MD else head.replace("# Improvement history",
-                            "# Improvement Log\n\nSee also [[Benchmark Results]], [[Regression History]], [[Quality Metrics]]."))
-        with open(path, "a") as f:
+                            "# Improvement Log\n\nSee also [[Benchmark Results]], [[Regression History]], [[Quality Metrics]]."),
+                            encoding="utf-8")
+        with open(path, "a", encoding="utf-8") as f:
             f.write(line)
