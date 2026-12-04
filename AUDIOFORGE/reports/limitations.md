@@ -11,13 +11,15 @@
 8. **The video is a static artwork plus an FFmpeg visualiser.** No Blender scenes. Video for audio over 10 minutes is rendered as a 60 s preview by default (`config/stable.json` → `video`), to protect an 8 GB laptop.
 9. **The improvement loop tunes four settings only**, and only by technical metrics. It cannot invent new synthesis methods.
 10. **The click detector** uses a fixed 25× local-RMS threshold. It is tested on inserted clicks and clean noise, but not tuned on a large corpus.
+12. **Long thunderstorms fail QA.** The 90 s `bench-thunderstorm` brief fails on all 6 candidates: loudness lands at −26 to −34 LUFS against −23 ±1. Thunder peaks hit the −1 dBTP ceiling, and the ambient profile has no limiter. This needs a generator fix, not a looser gate.
 11. **Neural generation (Engine E)** is not installed: no candidate is verified as free, commercially licensed and runnable on the laptop's hardware.
 
 ## Next measurable improvement targets
 | Target | Metric | Now | Goal |
 |---|---|---|---|
+| Thunderstorm 90 s benchmark | pass rate | 0/1 (benchmark pass rate 0.8) | pass → benchmark 1.0 |
 | Laptop validation | `run.ps1 -Mode test` passes on Windows | not run | 62/62 pass |
-| Demo time on laptop | `run.ps1 -Mode demo` wall time | unknown | < 10 min, peak RAM < 2 GB |
+| Demo time on laptop | `run.ps1 -Mode demo` wall time | 340 s / 1.4 GB peak in the cloud container; laptop unknown | < 10 min, peak RAM < 2 GB |
 | Thunderstorm first-try pass rate | share of candidates passing QA on attempt 1 | 2 of 6 in an early run (before the margin fix) | ≥ 80 % |
 | Music variety | mean pairwise fingerprint distance across 10 same-style seeds | not yet benchmarked | track and raise |
 | Human ratings | 1–5 listening score per approved release, stored in the manifest | none | ≥ 4 average before any publishing |

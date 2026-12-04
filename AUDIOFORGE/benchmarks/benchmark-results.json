@@ -146,6 +146,61 @@
       "mean_score": 109.501,
       "mean_candidates": 2.0,
       "total_seconds": 23.28
+    },
+    "stable-2:briefs:scoring-v2": {
+      "label": "stable-2-briefs",
+      "folder": "briefs",
+      "rows": [
+        {
+          "id": "bench-music-chill",
+          "passed": true,
+          "score": 109.18,
+          "candidates_rendered": 2,
+          "seconds": 9.16,
+          "lufs": -14.16,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-ocean-loop",
+          "passed": true,
+          "score": 110.0,
+          "candidates_rendered": 2,
+          "seconds": 6.33,
+          "lufs": -23.0,
+          "loop_jump": 0.577
+        },
+        {
+          "id": "bench-rain-night",
+          "passed": true,
+          "score": 109.007,
+          "candidates_rendered": 2,
+          "seconds": 7.08,
+          "lufs": -23.0,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-sleep-rain",
+          "passed": true,
+          "score": 109.98,
+          "candidates_rendered": 2,
+          "seconds": 6.89,
+          "lufs": -30.0,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-thunderstorm",
+          "passed": false,
+          "score": 35.223,
+          "candidates_rendered": 6,
+          "seconds": 51.79,
+          "lufs": null,
+          "loop_jump": null
+        }
+      ],
+      "pass_rate": 0.8,
+      "mean_score": 94.678,
+      "mean_candidates": 2.8,
+      "total_seconds": 81.25
     }
   },
   "experiments": [
@@ -265,6 +320,32 @@
       "free_agent_suggestions": "none: no verified free agent route available",
       "new_stable_version": "stable-2",
       "rollback": "copy config/history/stable-1.json to config/stable.json"
+    },
+    {
+      "utc": "2026-12-04T17:25:19.433655+00:00",
+      "stable_version": "stable-2",
+      "scoring_version": 2,
+      "key": "ambient.loop_crossfade_s",
+      "value": 2.0,
+      "previous": 4.0,
+      "decision": "rejected",
+      "reason": "score gain +0.007 below threshold 0.5",
+      "benchmark": {
+        "stable": {
+          "pass_rate": 0.8,
+          "mean_score": 94.678,
+          "mean_candidates": 2.8,
+          "total_seconds": 81.25
+        },
+        "experimental": {
+          "pass_rate": 0.8,
+          "mean_score": 94.685,
+          "mean_candidates": 2.8,
+          "total_seconds": 82.61
+        }
+      },
+      "heldout": null,
+      "free_agent_suggestions": "none: no verified free agent route available"
     }
   ]
 }
