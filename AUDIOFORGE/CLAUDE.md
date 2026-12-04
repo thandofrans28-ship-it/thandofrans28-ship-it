@@ -1,0 +1,37 @@
+# AUDIOFORGE
+
+Local-first procedural audio generator: music, ambient, sleep, noise, game audio.
+Python 3.11+, NumPy/SciPy/soundfile/mido. FFmpeg optional (MP3, video).
+
+## Commands
+```bash
+.venv/bin/python -m pytest                         # whole suite (~35 s)
+.venv/bin/python -m app.cli produce --engine ambient --preset rain_night --duration 60
+.venv/bin/python -m app.cli demo                   # five acceptance outputs
+.venv/bin/python -m app.cli improve --cycles 1     # bounded experiment
+.venv/bin/python -m app.cli status                 # zero-cost + health
+```
+Windows: `.\run.ps1 [-Mode dashboard|demo|produce|improve|test|status]`, `.\stop.ps1`.
+
+## Rules that never bend
+- R0 extra spend. No paid API, paid model, paid fallback. OmniRoute auto-combos can
+  fall back to paid tiers (README), so only routes in `config/free-model-registry.json`
+  with `verified_free: true` may be called — currently none.
+- Every external asset must be in `config/asset-registry.json` as APPROVED before use;
+  every dependency in `config/dependency-register.json`. UNVERIFIED = blocked.
+- Synthetic sounds are labelled synthetic (whale-like, bird-like). No artist imitation,
+  no copyrighted lyrics or samples.
+- Nothing is uploaded or published. Releases stop at AWAITING_HUMAN_APPROVAL.
+- The improvement loop may only change `tunable` keys in `config/improvement-policy.json`.
+  Never let it edit gates, profiles, rights rules or the policy.
+
+## Layout
+`app/engines` ambient/noise/game · `app/composers` music theory + synth ·
+`app/audio/analysis.py` QA · `app/mastering` profiles + gates · `app/core/pipeline.py`
+orchestration · `app/core/improve.py` experiments · `app/dashboard` local UI.
+Research and decisions: `vault/AI Music Production Generator/`.
+
+## Working here
+- Change a loudness target or gate in `config/mastering-profiles.json`, with its source.
+- A change to `analysis.py` or `master.py` needs a test that pins the number.
+- Generated audio, releases and benchmark runs are git-ignored; never commit them.

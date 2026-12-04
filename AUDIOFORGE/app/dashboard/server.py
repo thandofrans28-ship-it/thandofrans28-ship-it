@@ -1,0 +1,208 @@
+"""Local dashboard: stdlib HTTP server on 127.0.0.1 with a single bounded job worker.
+
+The CLI does everything without it; if this breaks, production still works.
+"""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import signal
+import threading
+import time
+import traceback
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+from app.core.io import ROOT
+
+PIDFILE = ROOT / "logs" / "dashboard.pid"
+PORTFILE = ROOT / "logs" / "dashboard.port"
+HTML = Path(__file__).with_name("index.html")
+SERVE_ROOTS = [ROOT / "releases", ROOT / "production"]
+MAX_QUEUE = 5
+CT = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".png": "image/png",
+      ".json": "application/json", ".mid": "audio/midi", ".html": "text/html; charset=utf-8"}
+
+JOBS: list[dict] = []
+Q: "queue.Queue[dict]" = queue.Queue(maxsize=MAX_QUEUE)
+STOP = threading.Event()
+
+
+def _worker():
+    from app.core.improve import run_cycles
+    from app.core.pipeline import produce
+    while not STOP.is_set():
+        try:
+            job = Q.get(timeout=0.5)
+        except queue.Empty:
+            continue
+        job["state"] = "running"
+        job["started"] = time.time()
+        try:
+            if job["kind"] == "produce":
+                m = produce(job["brief"], progress=lambda s: job["progress"].append(s))
+                job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"]}
+            else:
+                job["result"] = run_cycles(int(job["cycles"]))
+            job["state"] = "done"
+        except Exception as e:  # noqa: BLE001
+            job["state"] = "failed"
+            job["error"] = repr(e)
+            job["progress"].append(traceback.format_exc(limit=2))
+        job["finished"] = time.time()
+
+
+def _options():
+    from app.composers.theory import PRESETS
+    from app.engines import game, presets
+    return {"engines": ["music", "ambient", "sleep", "noise", "game"], "styles": sorted(PRESETS),
+            "presets": {"ambient": sorted(presets.AMBIENT_PRESETS), "sleep": sorted(presets.SLEEP_PRESETS),
+                        "noise": sorted(presets.NOISE_PRESETS)}, "game_assets": game.ASSETS}
+
+
+def _releases():
+    out = []
+    for m in sorted((ROOT / "releases").glob("*/manifest.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        d = json.loads(m.read_text())
+        out.append({"job": d["job"], "title": d.get("title"), "engine": d["engine"], "status": d["status"],
+                    "release_ready": d["release_ready"], "files": d.get("files"), "assets": d.get("assets"),
+                    "created": d.get("created_utc"), "candidates": d.get("candidates"),
+                    "qa": {k: d.get("qa", {}).get(k) for k in ("integrated_lufs", "true_peak_dbtp", "duration_s",
+                                                               "click_events", "loudness_range_lu")} if d.get("qa") else None,
+                    "gate": d.get("quality_gate"), "rights": (d.get("rights_audit") or {}).get("passed")})
+    return out
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def do_GET(self):  # noqa: N802
+        path = urlparse(self.path).path
+        if path == "/":
+            return self._send(200, HTML.read_bytes(), CT[".html"])
+        if path == "/api/options":
+            return self._send(200, _options())
+        if path == "/api/jobs":
+            return self._send(200, [{k: v for k, v in j.items()} for j in JOBS[-30:]][::-1])
+        if path == "/api/releases":
+            return self._send(200, _releases())
+        if path.startswith("/api/releases/"):
+            p = ROOT / "releases" / unquote(path.split("/")[3]) / "manifest.json"
+            return self._send(200, json.loads(p.read_text())) if p.exists() else self._send(404, {"error": "not found"})
+        if path == "/api/status":
+            from app.integrations.status import report
+            return self._send(200, report())
+        if path == "/api/health":
+            return self._send(200, {"ok": True, "pid": os.getpid(), "queued": Q.qsize()})
+        if path.startswith("/files/"):
+            target = (ROOT / unquote(path[len("/files/"):])).resolve()
+            if not any(str(target).startswith(str(r.resolve()) + os.sep) for r in SERVE_ROOTS) or not target.is_file():
+                return self._send(404, {"error": "not found"})
+            return self._send(200, target.read_bytes(), CT.get(target.suffix, "application/octet-stream"))
+        return self._send(404, {"error": "not found"})
+
+    def do_POST(self):  # noqa: N802
+        path = urlparse(self.path).path
+        try:
+            body = self._body()
+        except json.JSONDecodeError:
+            return self._send(400, {"error": "bad JSON"})
+        if path in ("/api/jobs", "/api/improve"):
+            job = {"id": len(JOBS) + 1, "state": "queued", "progress": [], "created": time.time()}
+            if path == "/api/jobs":
+                from app.core.pipeline import plan
+                try:
+                    plan(body)
+                except (ValueError, TypeError) as e:
+                    return self._send(400, {"error": str(e)})
+                job.update(kind="produce", brief=body)
+            else:
+                job.update(kind="improve", cycles=max(1, min(int(body.get("cycles", 1)), 3)))
+            try:
+                Q.put_nowait(job)
+            except queue.Full:
+                return self._send(429, {"error": f"queue full ({MAX_QUEUE}); wait for jobs to finish"})
+            JOBS.append(job)
+            return self._send(202, {"id": job["id"]})
+        if path.startswith("/api/releases/") and path.endswith(("/approve", "/reject")):
+            from app.cli import _set_approval
+            parts = path.split("/")
+            try:
+                return self._send(200, _set_approval(unquote(parts[3]), parts[4] == "approve", body.get("reason")))
+            except SystemExit as e:
+                return self._send(409, {"error": str(e)})
+            except FileNotFoundError:
+                return self._send(404, {"error": "not found"})
+        if path == "/api/stop":
+            self._send(200, {"stopping": True})
+            threading.Thread(target=_shutdown, daemon=True).start()
+            return None
+        return self._send(404, {"error": "not found"})
+
+
+SERVER: ThreadingHTTPServer | None = None
+
+
+def _shutdown():
+    STOP.set()
+    time.sleep(0.2)
+    if SERVER:
+        SERVER.shutdown()
+
+
+def serve(port: int = 8765):
+    global SERVER
+    SERVER = ThreadingHTTPServer(("127.0.0.1", port), H)
+    PIDFILE.parent.mkdir(parents=True, exist_ok=True)
+    PIDFILE.write_text(str(os.getpid()))
+    PORTFILE.write_text(str(port))
+    threading.Thread(target=_worker, daemon=True).start()
+    print(f"AUDIOFORGE dashboard on http://127.0.0.1:{port}  (stop: python -m app.cli stop)", flush=True)
+    try:
+        SERVER.serve_forever()
+    finally:
+        STOP.set()
+        PIDFILE.unlink(missing_ok=True)
+        PORTFILE.unlink(missing_ok=True)
+
+
+def stop() -> dict:
+    """Stop the dashboard: polite HTTP shutdown first, then terminate the PID."""
+    if not PIDFILE.exists():
+        return {"stopped": False, "reason": "no dashboard PID file; nothing running"}
+    pid = int(PIDFILE.read_text())
+    port = int(PORTFILE.read_text()) if PORTFILE.exists() else 8765
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/stop", data=b"{}",
+                                                      method="POST"), timeout=3)
+        for _ in range(30):
+            if not PIDFILE.exists():
+                return {"stopped": True, "method": "http", "pid": pid}
+            time.sleep(0.1)
+    except OSError:
+        pass
+    try:
+        os.kill(pid, signal.SIGTERM)
+        method = "terminate"
+    except OSError as e:
+        method = f"process already gone ({e.__class__.__name__})"
+    PIDFILE.unlink(missing_ok=True)
+    PORTFILE.unlink(missing_ok=True)
+    return {"stopped": True, "method": method, "pid": pid}

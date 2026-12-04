@@ -1,0 +1,27 @@
+# Limitations and next measurable targets
+
+## Limitations (honest list)
+1. **Built and tested on Linux, not on your Windows laptop.** `run.ps1` and `stop.ps1` were written but never executed (no PowerShell here). Their first real run is on the laptop.
+2. **OmniRoute not tested.** The laptop was unreachable, so the free-model registry is empty and no free OmniRoute agent was used. Research and review fell back to Claude Code subagents inside your existing plan.
+3. **Obsidian vault not integrated.** A local Obsidian-ready vault was created at `vault/`. It must be copied or linked into your real vault.
+4. **Several policy and safety figures are UNVERIFIED.** YouTube Help, Spotify Support, Freesound, EBU, AAP/WHO and Hugging Face were blocked by this session's network. Loudness targets and the release checklist say so where it applies.
+5. **Musical quality is not measured.** QA covers loudness, peaks, clicks, silence, balance, loops and repetition. It cannot say whether a track is good. The synth voices are simple (additive, FM, Karplus-Strong), and there are no vocals.
+6. **The ambient "whale" and "birds" are stylised synthesis**, labelled as synthetic. They are not convincing imitations of animals, and are not meant to be.
+7. **Music renders in memory.** Fine up to about 15 minutes; longer pieces would need chunked rendering, like the ambient engine has.
+8. **The video is a static artwork plus an FFmpeg visualiser.** No Blender scenes. Video for audio over 10 minutes is rendered as a 60 s preview by default (`config/stable.json` → `video`), to protect an 8 GB laptop.
+9. **The improvement loop tunes four settings only**, and only by technical metrics. It cannot invent new synthesis methods.
+10. **The click detector** uses a fixed 25× local-RMS threshold. It is tested on inserted clicks and clean noise, but not tuned on a large corpus.
+12. **Long thunderstorms fail QA.** The 90 s `bench-thunderstorm` brief fails on all 6 candidates: loudness lands at −26 to −34 LUFS against −23 ±1. Thunder peaks hit the −1 dBTP ceiling, and the ambient profile has no limiter. This needs a generator fix, not a looser gate.
+11. **Neural generation (Engine E)** is not installed: no candidate is verified as free, commercially licensed and runnable on the laptop's hardware.
+
+## Next measurable improvement targets
+| Target | Metric | Now | Goal |
+|---|---|---|---|
+| Thunderstorm 90 s benchmark | pass rate | 0/1 (benchmark pass rate 0.8) | pass → benchmark 1.0 |
+| Laptop validation | `run.ps1 -Mode test` passes on Windows | not run | 62/62 pass |
+| Demo time on laptop | `run.ps1 -Mode demo` wall time | 340 s / 1.4 GB peak in the cloud container; laptop unknown | < 10 min, peak RAM < 2 GB |
+| Thunderstorm first-try pass rate | share of candidates passing QA on attempt 1 | 0 of 6 on the 90 s brief (stable-2) | ≥ 80 % |
+| Music variety | mean pairwise fingerprint distance across 10 same-style seeds | not yet benchmarked | track and raise |
+| Human ratings | 1–5 listening score per approved release, stored in the manifest | none | ≥ 4 average before any publishing |
+| OmniRoute | verified free routes in the registry | 0 | ≥ 1, logged with its test |
+| Policy verification | UNVERIFIED items in the release checklist | 6 | 0 |
