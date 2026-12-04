@@ -1,0 +1,111 @@
+{
+  "baselines": {
+    "stable-1:briefs": {
+      "label": "stable-1-briefs",
+      "folder": "briefs",
+      "rows": [
+        {
+          "id": "bench-music-chill",
+          "passed": true,
+          "score": 109.18,
+          "candidates_rendered": 2,
+          "seconds": 8.75,
+          "lufs": -14.16,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-ocean-loop",
+          "passed": true,
+          "score": 110.0,
+          "candidates_rendered": 2,
+          "seconds": 6.61,
+          "lufs": -23.0,
+          "loop_jump": 0.577
+        },
+        {
+          "id": "bench-rain-night",
+          "passed": true,
+          "score": 109.007,
+          "candidates_rendered": 2,
+          "seconds": 7.39,
+          "lufs": -23.0,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-sleep-rain",
+          "passed": true,
+          "score": 110.0,
+          "candidates_rendered": 2,
+          "seconds": 6.61,
+          "lufs": -30.0,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-thunderstorm",
+          "passed": true,
+          "score": 101.348,
+          "candidates_rendered": 2,
+          "seconds": 7.24,
+          "lufs": -23.0,
+          "loop_jump": null
+        }
+      ],
+      "pass_rate": 1.0,
+      "mean_score": 107.907,
+      "mean_candidates": 2.0,
+      "total_seconds": 36.6
+    }
+  },
+  "experiments": [
+    {
+      "utc": "2026-12-04T17:15:56.123399+00:00",
+      "stable_version": "stable-1",
+      "key": "ambient.thunder_min_attack_s",
+      "value": 0.3,
+      "previous": 0.08,
+      "decision": "rejected",
+      "reason": "score gain +0.000 below threshold 0.5",
+      "benchmark": {
+        "stable": {
+          "pass_rate": 1.0,
+          "mean_score": 107.907,
+          "mean_candidates": 2.0,
+          "total_seconds": 36.6
+        },
+        "experimental": {
+          "pass_rate": 1.0,
+          "mean_score": 107.907,
+          "mean_candidates": 2.0,
+          "total_seconds": 36.3
+        }
+      },
+      "heldout": null,
+      "free_agent_suggestions": "none: no verified free agent route available"
+    },
+    {
+      "utc": "2026-12-04T17:16:32.666032+00:00",
+      "stable_version": "stable-1",
+      "key": "ambient.thunder_min_attack_s",
+      "value": 0.6,
+      "previous": 0.08,
+      "decision": "rejected",
+      "reason": "score gain +0.000 below threshold 0.5",
+      "benchmark": {
+        "stable": {
+          "pass_rate": 1.0,
+          "mean_score": 107.907,
+          "mean_candidates": 2.0,
+          "total_seconds": 36.6
+        },
+        "experimental": {
+          "pass_rate": 1.0,
+          "mean_score": 107.907,
+          "mean_candidates": 2.0,
+          "total_seconds": 36.45
+        }
+      },
+      "heldout": null,
+      "free_agent_suggestions": "none: no verified free agent route available"
+    }
+  ]
+}

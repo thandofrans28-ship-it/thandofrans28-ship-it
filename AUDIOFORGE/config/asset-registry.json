@@ -1,0 +1,4 @@
+{
+  "_note": "Register every external file (sample, recording, image, font, model) before production use. Key = path relative to AUDIOFORGE/. Unregistered assets block release. Currently empty: all production audio and visuals are procedural.",
+  "assets": {}
+}

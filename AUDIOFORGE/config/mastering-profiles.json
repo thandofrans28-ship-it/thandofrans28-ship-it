@@ -1,0 +1,46 @@
+{
+  "_note": "Per-content targets. 'source' says where a number comes from and whether it was read on a primary page in this project's research (see vault 01 - Research/Monetisation Compliance.md). UNVERIFIED numbers are project defaults until checked; change them here, never in code.",
+  "profiles": {
+    "sleep": {
+      "mode": "loudness", "target_lufs": -30.0, "ceiling_dbtp": -3.0, "allow_limiter": false, "bit_depth": 24,
+      "source": "Project choice: quiet, restrained level for overnight listening; no limiting so no pumping. Not a platform requirement.",
+      "gates": {"lufs_tolerance": 1.0, "max_dc": 0.001, "max_silence_fraction": 0.02, "max_rise_db": 6.0,
+                "max_clicks": 0, "clicks_hard": true, "max_lr_balance_db": 2.0, "min_lr_correlation": 0.0,
+                "max_loop_jump_ratio": 1.5, "max_loop_level_step_db": 2.0}
+    },
+    "ambient": {
+      "mode": "loudness", "target_lufs": -23.0, "ceiling_dbtp": -1.0, "allow_limiter": false, "bit_depth": 24,
+      "source": "EBU R128 programme loudness -23 LUFS, max true peak -1 dBTP (UNVERIFIED this session: tech.ebu.ch unreachable).",
+      "gates": {"lufs_tolerance": 1.0, "max_dc": 0.001, "max_silence_fraction": 0.03, "max_rise_db": 10.0,
+                "max_clicks": 0, "clicks_hard": true, "max_lr_balance_db": 3.0, "min_lr_correlation": -0.2,
+                "max_loop_jump_ratio": 1.5, "max_loop_level_step_db": 3.0}
+    },
+    "noise": {
+      "mode": "loudness", "target_lufs": -26.0, "ceiling_dbtp": -3.0, "allow_limiter": false, "bit_depth": 24,
+      "source": "Project choice: steady noise kept below ambient level to avoid uncomfortable playback; see Sleep Audio Research.md (figures UNVERIFIED).",
+      "gates": {"lufs_tolerance": 1.0, "max_dc": 0.001, "max_silence_fraction": 0.01, "max_rise_db": 4.0,
+                "max_clicks": 0, "clicks_hard": true, "max_lr_balance_db": 1.5, "min_lr_correlation": -0.2,
+                "max_loop_jump_ratio": 1.5, "max_loop_level_step_db": 1.5}
+    },
+    "music": {
+      "mode": "loudness", "target_lufs": -14.0, "ceiling_dbtp": -1.0, "allow_limiter": true, "bit_depth": 24,
+      "source": "Spotify loudness normalisation reference -14 LUFS, -1 dBTP (UNVERIFIED this session: support.spotify.com unreachable).",
+      "gates": {"lufs_tolerance": 1.5, "lufs_hard": false, "max_dc": 0.001, "max_silence_fraction": 0.08,
+                "max_rise_db": 40.0, "rise_hard": false, "max_clicks": 3, "clicks_hard": false,
+                "max_lr_balance_db": 3.0, "min_lr_correlation": 0.0}
+    },
+    "game_sfx": {
+      "mode": "peak", "peak_target_dbtp": -1.5, "ceiling_dbtp": -1.0, "allow_limiter": true, "bit_depth": 16,
+      "source": "Project choice: short SFX peak-normalised; the game engine mixes levels. 16-bit for small files.",
+      "gates": {"max_dc": 0.002, "max_silence_fraction": 0.6, "max_rise_db": 99, "max_clicks": 50,
+                "clicks_hard": false, "max_lr_balance_db": 6.0, "min_lr_correlation": -0.2}
+    },
+    "game_loop": {
+      "mode": "loudness", "target_lufs": -20.0, "ceiling_dbtp": -1.0, "allow_limiter": true, "bit_depth": 16,
+      "source": "Project choice: background loops sit under SFX and dialogue.",
+      "gates": {"lufs_tolerance": 1.5, "max_dc": 0.001, "max_silence_fraction": 0.05, "max_rise_db": 40,
+                "rise_hard": false, "max_clicks": 3, "clicks_hard": false, "max_lr_balance_db": 3.0,
+                "min_lr_correlation": 0.0, "max_loop_jump_ratio": 2.0, "max_loop_level_step_db": 3.0}
+    }
+  }
+}
