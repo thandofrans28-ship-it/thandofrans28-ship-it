@@ -29,6 +29,31 @@ def test_bad_requests_are_refused(bad, tmp_path):
         longform.produce_longform(bad[0], bad[1], out_root=tmp_path, mp3=False, progress=lambda s: None)
 
 
+def test_cancel_keeps_a_cancelled_manifest_and_raises(tmp_path):
+    import threading
+    ev = threading.Event()
+    ev.set()
+    with pytest.raises(longform.LongformCancelled):
+        longform.produce_longform("work", 5, out_root=tmp_path, mp3=False, progress=lambda s: None, cancel=ev,
+                                  job="cx")
+    saved = json.loads((tmp_path / "releases" / "cx" / "manifest.json").read_text(encoding="utf-8"))
+    assert saved["status"] == "CANCELLED" and saved["release_ready"] is False
+
+
+@pytest.mark.parametrize("body,ok", [
+    ({"mode": "sleep", "minutes": 480}, True), ({"mode": "dining", "minutes": 15, "timbre": "v1"}, True),
+    ({"mode": "party", "minutes": 30}, False), ({"mode": "sleep", "minutes": 0}, False),
+    ({"mode": "sleep", "minutes": 900}, False), ({"mode": "sleep", "minutes": 30, "timbre": "v9"}, False),
+])
+def test_dashboard_longform_request_validation(body, ok):
+    from app.dashboard.server import longform_job
+    if ok:
+        assert longform_job(body)["mode"] == body["mode"]
+    else:
+        with pytest.raises(ValueError):
+            longform_job(body)
+
+
 def test_three_minute_study_piece_is_exact_smooth_and_on_target(tmp_path):
     m = longform.produce_longform("study", 3, seed=2, out_root=tmp_path, mp3=False, progress=lambda s: None)
     rel = tmp_path / "releases" / m["job"]

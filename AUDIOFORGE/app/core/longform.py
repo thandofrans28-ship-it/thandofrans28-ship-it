@@ -53,6 +53,10 @@ MODES = {
                "drop": set(), "movement_s": (150, 200), "xfade_s": 8.0, "fade_in_s": 6.0, "fade_out_s": 15.0,
                "profile": "background", "reverb_scale": 1.0, "presets_min": [15, 30, 60, 90, 120]},
 }
+class LongformCancelled(RuntimeError):
+    """The render was cancelled between movements; the partial FLAC and a CANCELLED manifest remain."""
+
+
 TARGET_LUFS = {"sleep": -30.0, "background": -20.0}
 CEILING_DBTP = {"sleep": -3.0, "background": -1.0}
 
@@ -131,7 +135,9 @@ def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
 
 
 def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2", out_root: Path | None = None,
-                     mp3: bool = True, progress=print, job: str | None = None) -> dict:
+                     mp3: bool = True, progress=print, job: str | None = None, cancel=None) -> dict:
+    """cancel: optional threading.Event; checked between movements. On cancel the partial FLAC is kept,
+    marked CANCELLED in its manifest, and LongformCancelled is raised."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {sorted(MODES)}")
     if not 1 <= minutes <= 720:
@@ -149,6 +155,8 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
     movements, boundaries, written, carry, prev, i = [], [], 0, None, None, 0
     with sf.SoundFile(str(final), "w", samplerate=SR, channels=2, format="FLAC", subtype="PCM_24") as w:
         while written < total:
+            if cancel is not None and cancel.is_set():
+                break
             remaining = total - written - (len(carry) if carry is not None else 0)
             lo, hi = m["movement_s"]
             want = float(np.random.default_rng([seed, i, 13]).uniform(lo, hi))
@@ -188,6 +196,12 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
             if written >= total or i > 400:  # hard bound: 400 movements is > 12 h at the shortest length
                 break
     render_s = time.time() - t0
+    if cancel is not None and cancel.is_set() and written < total:
+        dump_json(rel / "manifest.json", {"job": job, "engine": "longform", "mode": mode, "status": "CANCELLED",
+                                          "release_ready": False, "written_s": round(written / SR, 1),
+                                          "minutes_requested": minutes, "seed": seed, "movements": movements})
+        progress(f"cancelled after {written / SR / 60:.1f} min; partial file kept as {final.name}")
+        raise LongformCancelled(job)
     progress("QA: analysing the full file (streaming)")
     qa = analyse(final, SR, minutes * 60, ignore_head_s=m["fade_in_s"], ignore_tail_s=m["fade_out_s"])
     gate = quality_gate(qa, "sleep" if prof == "sleep" else "background")
@@ -205,7 +219,8 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
             files["mp3"] = mp.name
     dump_json(rel / "audit.json", deep_audit)
     manifest = {
-        "job": job, "engine": "longform", "mode": mode, "minutes_requested": minutes,
+        "job": job, "title": f"{mode.title()} · {minutes:g} min", "engine": "longform", "mode": mode,
+        "minutes_requested": minutes,
         "duration_s": qa["duration_s"], "duration_exact": abs(qa["duration_s"] - minutes * 60) < 0.05,
         "seed": seed, "timbre": timbre, "profile": "sleep" if prof == "sleep" else "background",
         "target_lufs": target_db, "movements": movements, "boundaries_s": boundaries,

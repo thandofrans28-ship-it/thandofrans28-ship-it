@@ -45,6 +45,13 @@ def _worker():
             if job["kind"] == "produce":
                 m = produce(job["brief"], progress=lambda s: job["progress"].append(s))
                 job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"]}
+            elif job["kind"] == "longform":
+                from app.core.longform import produce_longform
+                lf = job["longform"]
+                m = produce_longform(lf["mode"], lf["minutes"], lf["seed"], lf["timbre"],
+                                     progress=lambda s: job["progress"].append(s), cancel=job["cancel"])
+                job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"],
+                                 "duration_s": m["duration_s"]}
             else:
                 job["result"] = run_cycles(int(job["cycles"]))
             job["state"] = "done"
@@ -58,9 +65,26 @@ def _worker():
 def _options():
     from app.composers.theory import PRESETS
     from app.engines import game, presets
+    from app.core.longform import MODES
     return {"engines": ["music", "ambient", "sleep", "noise", "game"], "styles": sorted(PRESETS),
             "presets": {"ambient": sorted(presets.AMBIENT_PRESETS), "sleep": sorted(presets.SLEEP_PRESETS),
-                        "noise": sorted(presets.NOISE_PRESETS)}, "game_assets": game.ASSETS}
+                        "noise": sorted(presets.NOISE_PRESETS)}, "game_assets": game.ASSETS,
+            "longform": {k: v["presets_min"] for k, v in MODES.items()}}
+
+
+def longform_job(body: dict) -> dict:
+    """Validate a long-form request from the dashboard (raises ValueError)."""
+    from app.core.longform import MODES
+    mode = body.get("mode")
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {sorted(MODES)}")
+    minutes = float(body.get("minutes", 0))
+    if not 1 <= minutes <= 720:
+        raise ValueError("minutes must be between 1 and 720")
+    timbre = body.get("timbre", "v2")
+    if timbre not in ("v1", "v2"):
+        raise ValueError("timbre must be v1 or v2")
+    return {"mode": mode, "minutes": minutes, "seed": int(body.get("seed", 1)), "timbre": timbre}
 
 
 def _releases():
@@ -150,9 +174,24 @@ class H(BaseHTTPRequestHandler):
             body = self._body()
         except json.JSONDecodeError:
             return self._send(400, {"error": "bad JSON"})
-        if path in ("/api/jobs", "/api/improve"):
+        if path.startswith("/api/jobs/") and path.endswith("/cancel"):
+            try:
+                jid = int(path.split("/")[3])
+            except (ValueError, IndexError):
+                return self._send(404, {"error": "not found"})
+            job = next((j for j in JOBS if j["id"] == jid), None)
+            if job is None or "cancel" not in job:
+                return self._send(404, {"error": "not found or not cancellable"})
+            job["cancel"].set()
+            return self._send(200, {"id": jid, "cancel_requested": True})
+        if path in ("/api/jobs", "/api/improve", "/api/longform"):
             job = {"id": len(JOBS) + 1, "state": "queued", "progress": [], "created": time.time()}
-            if path == "/api/jobs":
+            if path == "/api/longform":
+                try:
+                    job.update(kind="longform", longform=longform_job(body), cancel=threading.Event())
+                except (ValueError, TypeError) as e:
+                    return self._send(400, {"error": str(e)})
+            elif path == "/api/jobs":
                 from app.core.pipeline import plan
                 try:
                     plan(body)

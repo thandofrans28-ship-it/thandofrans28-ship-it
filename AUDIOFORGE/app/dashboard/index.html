@@ -56,6 +56,22 @@
         <p><button class="primary" type="submit">Generate</button> <span id="msg" class="meta" role="status"></span></p>
       </form>
     </section>
+    <section>
+      <h2>Long-form (sleep · study · work · dining)</h2>
+      <p class="meta">Hours of newly composed music, streamed to FLAC + MP3. About 4× realtime on this laptop: an 8 h sleep piece takes roughly 2 h plus QA.</p>
+      <form id="lf">
+        <div class="row">
+          <div><label for="lfmode">Mode</label><select id="lfmode"></select></div>
+          <div><label for="lfdur">Duration</label><select id="lfdur"></select></div>
+          <div><label for="lfcustom">Custom minutes</label><input id="lfcustom" type="number" min="1" max="720" placeholder="optional"></div>
+        </div>
+        <div class="row">
+          <div><label for="lfseed">Seed</label><input id="lfseed" type="number" value="1"></div>
+          <div><label for="lftimbre">Instruments</label><select id="lftimbre"><option value="v2">v2 (challenger)</option><option value="v1">v1 (stable)</option></select></div>
+        </div>
+        <p><button class="primary" type="submit">Render long-form</button> <span id="lfmsg" class="meta" role="status"></span></p>
+      </form>
+    </section>
     <section><h2>Jobs</h2><div id="jobs" class="meta">none yet</div></section>
     <section><h2>Improvement</h2>
       <p class="meta">Runs one bounded experiment from config/improvement-policy.json against the benchmark briefs.</p>
@@ -85,6 +101,10 @@ async function init() {
   OPT.engines.forEach((e) => $("engine").add(new Option(e, e)));
   $("engine").value = "ambient"; fillPresets();
   $("engine").onchange = fillPresets;
+  Object.keys(OPT.longform).forEach((m) => $("lfmode").add(new Option(m, m)));
+  const fillDur = () => { const s = $("lfdur"); s.innerHTML = "";
+    OPT.longform[$("lfmode").value].forEach((n) => s.add(new Option(n >= 60 ? `${n / 60} h` : `${n} min`, n))); };
+  $("lfmode").onchange = fillDur; fillDur();
   refresh(); setInterval(refresh, 2500); status();
 }
 $("f").onsubmit = async (ev) => {
@@ -98,6 +118,18 @@ $("f").onsubmit = async (ev) => {
   try { const r = await j("/api/jobs", { method: "POST", body: JSON.stringify(b) }); $("msg").textContent = `queued job ${r.id}`; refresh(); }
   catch (err) { $("msg").textContent = err.message; }
 };
+$("lf").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const minutes = +$("lfcustom").value || +$("lfdur").value;
+  const b = { mode: $("lfmode").value, minutes, seed: +$("lfseed").value, timbre: $("lftimbre").value };
+  try { const r = await j("/api/longform", { method: "POST", body: JSON.stringify(b) }); $("lfmsg").textContent = `queued job ${r.id} (${minutes} min)`; refresh(); }
+  catch (err) { $("lfmsg").textContent = err.message; }
+};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button.cx"); if (!b) return;
+  try { await j(`/api/jobs/${encodeURIComponent(b.dataset.id)}/cancel`, { method: "POST", body: "{}" }); refresh(); }
+  catch (err) { alert(err.message); }
+});
 $("imp").onclick = async () => { try { await j("/api/improve", { method: "POST", body: '{"cycles":1}' }); refresh(); } catch (e) { alert(e.message); } };
 async function review(job, ok) {
   const reason = prompt(ok ? "Approval note (optional)" : "Reason for rejection");
@@ -109,7 +141,7 @@ function fileUrl(job, f) { return `/files/releases/${encodeURIComponent(job)}/${
 async function refresh() {
   const jobs = await j("/api/jobs");
   $("jobs").innerHTML = jobs.length ? jobs.map((x) => `<div class="card"><b>#${x.id}</b> ${esc(x.kind)} · <span class="pill ${x.state==="done"?"ok":x.state==="failed"?"bad":""}">${esc(x.state)}</span>
-    <pre>${esc((x.progress || []).slice(-4).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${x.result ? "\n" + esc(JSON.stringify(x.result)) : ""}</pre></div>`).join("") : "none yet";
+    <pre>${esc((x.progress || []).slice(-4).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${x.result ? "\n" + esc(JSON.stringify(x.result)) : ""}</pre>${x.kind === "longform" && (x.state === "running" || x.state === "queued") ? `<button class="cx" data-id="${esc(x.id)}">Cancel</button>` : ""}</div>`).join("") : "none yet";
   const rel = await j("/api/releases");
   $("rel").innerHTML = rel.length ? rel.map((r) => {
     const f = r.files || {};
