@@ -25,6 +25,7 @@ Date: 2026-12-04 · Source: research note `vault/.../01 - Research/AI Agent Rese
   card or paid key sits behind that connection. Only Thando can see the billing state. openai,
   deepseek, moonshot and zai are usually pay-as-you-go APIs, so a request through them may cost money.
 - Result: the registry still holds 0 routes. AUDIOFORGE runs fully without OmniRoute.
+- Update 2026-12-05 (`omniroute-free-routing-research.md`): an explicit model is **not** fail-closed in 3.8.50. On a 402 or billing error it makes one emergency hop to `nvidia/openai/gpt-oss-120b` (off with `OMNIROUTE_EMERGENCY_FALLBACK=false`), and it may use a second key or sibling models. Five candidate free routes are listed in `config/free-model-registry.json` under `candidates_not_yet_verified`, each with the billing condition Thando must confirm.
 
 ## What the cloud session could not check
 - Your OmniRoute installation (it ran in a container). Superseded by the local check above.

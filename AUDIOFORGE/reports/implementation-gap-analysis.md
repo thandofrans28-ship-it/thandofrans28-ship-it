@@ -23,10 +23,10 @@ Date: 2026-12-04 · Basis: code at `0e4ee76` plus this session's branch, tests a
 |---|---|---|---|
 | 1 | Environment detection | COMPLETE AND VERIFIED | `app.cli status` on Windows; this report's hardware table |
 | 2 | OmniRoute integration | BLOCKED BY ENVIRONMENT | Server and 11 providers found. Several (openai, deepseek, moonshot, zai) are normally paid; free status depends on billing state only Thando can see. No route verified free, so none used |
-| 3 | Free model registry | IMPLEMENTED BUT UNVERIFIED | `config/free-model-registry.json` exists, holds 0 routes (correctly) |
-| 4 | Research system | PARTIALLY IMPLEMENTED | 9 research notes with URLs; several figures marked UNVERIFIED (EBU −23 LUFS, Spotify −14 LUFS: sites unreachable from the cloud) |
+| 3 | Free model registry | COMPLETE AND VERIFIED (0 usable routes) | 0 routes; 5 candidates (3 OpenRouter `:free`, gemini, cloudflare-ai), each with the billing condition Thando must confirm. OmniRoute's emergency paid hop is documented |
+| 4 | Research system | COMPLETE AND VERIFIED (with named gaps) | 2026-12-05: 3 Sonnet agents re-checked the notes against primary sources; UNVERIFIED went from 50 to 27 in their scope. EBU −23 LUFS, Spotify −14 LUFS, YouTube and Spotify policies, distributor AI rules and model licences are verified. The rest are named gaps (model CPU speeds, some DSP safety figures) |
 | 5 | Obsidian knowledge base | PARTIALLY IMPLEMENTED | Full structure in `AUDIOFORGE/vault/`; not yet copied into a real vault (two candidates, see above) |
-| 6 | Procedural music | COMPLETE AND VERIFIED | 10 styles render (tests); demo track −14.0 LUFS / −1.28 dBTP. **Quality gap:** centroid 445 Hz, only 3.1 % of power above 2 kHz: dull, mid-heavy |
+| 6 | Procedural music | COMPLETE AND VERIFIED | 10 styles render (tests); demo track −14.0 LUFS / −1.28 dBTP. **Quality gap:** centroid 445 Hz, 3.1 % of power above 2 kHz. The `air_db` knob raises that to 5.9 % at +6 dB; waiting on listening (Experiment M1) |
 | 7 | Ambient | COMPLETE AND VERIFIED | 8 presets; demo passes gates. Underwater sub-20 Hz defect, see Audio |
 | 8 | Sleep | COMPLETE AND VERIFIED | Demo −30.0 LUFS, 0 clicks |
 | 9 | White / pink / brown noise | COMPLETE AND VERIFIED | Spectral-slope test; brown demo loop passes |
