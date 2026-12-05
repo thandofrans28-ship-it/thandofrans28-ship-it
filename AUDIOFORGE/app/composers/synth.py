@@ -21,7 +21,7 @@ def _additive(f, n, sr, harmonics, tilt, phase_rng=None):
     return out
 
 
-def voice(name: str, f: float, dur_s: float, vel: float, sr: int, rng) -> np.ndarray:
+def voice(name: str, f: float, dur_s: float, vel: float, sr: int, rng, lead_cut=(4.0, 800.0)) -> np.ndarray:
     if name in ("pad", "strings"):
         rel = 1.2 if name == "pad" else 0.6
         n = int((dur_s + rel) * sr)
@@ -60,7 +60,7 @@ def voice(name: str, f: float, dur_s: float, vel: float, sr: int, rng) -> np.nda
         ph = dsp.TWO_PI * np.cumsum(f * vib) / sr
         kmax = int(min(9, (sr / 2 - 200) // f))
         x = sum(np.sin(k * ph) / k for k in range(1, kmax + 1, 2))
-        x = signal.sosfilt(dsp.butter("lowpass", min(4 * f + 800, sr * 0.45), sr, 2), x)
+        x = signal.sosfilt(dsp.butter("lowpass", min(lead_cut[0] * f + lead_cut[1], sr * 0.45), sr, 2), x)
         return x * dsp.adsr(n, sr, 0.02, 0.2, 0.7, 0.2) * vel * 0.18
     if name in ("bass", "sub"):
         n = int((dur_s + 0.08) * sr)
@@ -118,8 +118,14 @@ MIX = {  # track: (gain_db, pan, reverb_send)
 }
 
 
-def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi: bool = False) -> dict:
-    """Render to per-track stereo stems and a stereo mix. Returns {'mix': arr, 'stems': {..}}."""
+def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi: bool = False,
+           air_db: float = 0.0, open_arrangement: bool = False) -> dict:
+    """Render to per-track stereo stems and a stereo mix. Returns {'mix': arr, 'stems': {..}}.
+    air_db: high-shelf gain at 4 kHz on the mix (0 = off; reproduces stable output exactly).
+    open_arrangement: lead lowpass 8*f0+3000 Hz instead of 4*f0+800 Hz, reverb damping 8.5 kHz
+    instead of 4.5 kHz (off = stable output)."""
+    lead_cut = (8.0, 3000.0) if open_arrangement else (4.0, 800.0)
+    damping = 8500 if open_arrangement else 4500
     rng = np.random.default_rng([seed, 4099])
     spb = 60.0 / c.tempo
     total = int((c.seconds + 3.0) * sr)
@@ -136,7 +142,7 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
         if n.track == "drums":
             buf = drum(n.pitch, n.vel, sr, rng, lofi)
         else:
-            buf = voice(c.roles.get(n.track, "pluck"), dsp.midi_to_hz(n.pitch), n.dur * spb, n.vel, sr, rng)
+            buf = voice(c.roles.get(n.track, "pluck"), dsp.midi_to_hz(n.pitch), n.dur * spb, n.vel, sr, rng, lead_cut)
         e = min(total, s0 + len(buf))
         stems[n.track][s0:e] += buf[: e - s0]
     out = {}
@@ -150,12 +156,16 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
         mix += st
         send += st * rv
     if reverb_amount > 0:
-        wet = dsp.reverb(send, sr, rng, seconds=2.2 + 2 * reverb_amount, wet=1.0, damping=4500)
+        wet = dsp.reverb(send, sr, rng, seconds=2.2 + 2 * reverb_amount, wet=1.0, damping=damping)
         mix += wet * reverb_amount
     if lofi:  # gentle tape-ish colour: low-pass + soft saturation + faint noise bed
         mix = signal.sosfilt(dsp.butter("lowpass", 9000, sr, 2), mix, axis=0)
         mix = np.tanh(mix * 1.3) / 1.3 + dsp.PinkSource(rng)(len(mix)) * 0.0015
+    if air_db:
+        from app.audio.analysis import _biquad_highshelf
+        b, a = _biquad_highshelf(sr, 4000.0, air_db)
+        mix = signal.lfilter(b, a, mix, axis=0)
     mix = signal.sosfilt(dsp.butter("highpass", 25, sr, 2), mix, axis=0)
-    trim = int((c.seconds + 2.5) * sr)
+    trim =int((c.seconds + 2.5) * sr)
     mix = dsp.fade(mix[:trim], sr, 0.01, 2.0)
     return {"mix": mix, "stems": {k: v[:trim] for k, v in out.items()}}

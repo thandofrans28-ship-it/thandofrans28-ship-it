@@ -69,8 +69,11 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let OPT = null;
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-async function j(url, opts) { const r = await fetch(url, opts); const b = await r.json(); if (!r.ok) throw new Error(b.error || r.status); return b; }
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// Review buttons carry the job id as data, never as inline code.
+document.addEventListener("click", (e) => { const b = e.target.closest("button.rv"); if (b) review(b.dataset.job, b.dataset.ok === "1"); });
+// The server only accepts JSON POSTs (a cross-site form cannot send that without a CORS preflight).
+async function j(url, opts) { const r = await fetch(url, { ...opts, headers: { "Content-Type": "application/json", ...(opts?.headers || {}) } }); const b = await r.json(); if (!r.ok) throw new Error(b.error || r.status); return b; }
 function fillPresets() {
   const e = $("engine").value, s = $("preset"); s.innerHTML = "";
   const list = e === "music" ? OPT.styles : e === "game" ? [] : OPT.presets[e];
@@ -120,7 +123,7 @@ async function refresh() {
       ${audio ? `<audio controls preload="none" src="${fileUrl(r.job, audio)}"></audio>` : ""}${sfx}
       <div class="meta">${Object.entries(f).filter(([k]) => k !== "stems").map(([k, v]) => `<a href="${fileUrl(r.job, v)}" style="color:var(--acc)">${esc(k)}</a>`).join(" · ")}</div>
       ${cands ? `<details><summary class="meta">compare ${r.candidates.length} candidates</summary><table><tr><th>seed</th><th>score</th><th>QA</th><th>issues</th></tr>${cands}</table></details>` : ""}
-      ${r.release_ready ? `<p><button onclick="review('${esc(r.job)}', true)">Approve</button> <button onclick="review('${esc(r.job)}', false)">Reject</button></p>` : ""}
+      ${r.release_ready ? `<p><button class="rv" data-job="${esc(r.job)}" data-ok="1">Approve</button> <button class="rv" data-job="${esc(r.job)}" data-ok="0">Reject</button></p>` : ""}
     </div></div></div>`;
   }).join("") : "no releases yet";
 }

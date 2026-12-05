@@ -17,7 +17,7 @@ ASSET_REGISTRY = ROOT / "config" / "asset-registry.json"
 
 
 def load(path: Path) -> dict:
-    return json.loads(path.read_text()) if path.exists() else {}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def audit(external_assets: list[str], engine: str, layer_notes: list[str] | None = None) -> dict:

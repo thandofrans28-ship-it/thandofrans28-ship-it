@@ -22,14 +22,15 @@ def omniroute_detected() -> dict:
 
 
 def free_agents_available() -> list:
-    reg = json.loads(REGISTRY.read_text())
-    return [r for r in reg.get("routes", []) if r.get("verified_free")]
+    """Routes classed VERIFIED_FREE and not currently exhausted/unavailable (see free_agent.py)."""
+    from app.integrations.free_agent import permitted_routes
+    return permitted_routes()
 
 
 def report() -> dict:
-    deps = json.loads((ROOT / "config" / "dependency-register.json").read_text())["runtime"]
+    deps = json.loads((ROOT / "config" / "dependency-register.json").read_text(encoding="utf-8"))["runtime"]
     releases = sorted((ROOT / "releases").glob("*/manifest.json"), key=lambda p: p.stat().st_mtime)
-    last = json.loads(releases[-1].read_text()) if releases else None
+    last = json.loads(releases[-1].read_text(encoding="utf-8")) if releases else None
     du = shutil.disk_usage(ROOT)
     from app.dashboard.server import PIDFILE
     return {
@@ -44,7 +45,8 @@ def report() -> dict:
                 "dashboard": "LOCAL - Python stdlib http.server on 127.0.0.1",
                 "research agents": "LIMITED - Claude Code subagents inside the user's existing plan; no extra spend",
                 "OmniRoute free agents": ("NOT USED - no verified free-only route" if not free_agents_available()
-                                          else "LIMITED FREE QUOTA - verified routes only"),
+                                          else "LIMITED FREE QUOTA - verified routes only, cost-checked per reply "
+                                               "(app/integrations/free_agent.py)"),
                 "neural music models": "NOT INSTALLED - none verified free + commercially licensed + feasible on 8 GB RAM",
             },
         },

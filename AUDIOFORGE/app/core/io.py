@@ -100,5 +100,5 @@ def git_commit() -> str | None:
 
 def dump_json(path: Path, obj) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=2, default=str))
+    path.write_text(json.dumps(obj, indent=2, default=str), encoding="utf-8")
     return path

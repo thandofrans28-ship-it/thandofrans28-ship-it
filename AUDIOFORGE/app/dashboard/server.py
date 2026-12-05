@@ -66,7 +66,7 @@ def _options():
 def _releases():
     out = []
     for m in sorted((ROOT / "releases").glob("*/manifest.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        d = json.loads(m.read_text())
+        d = json.loads(m.read_text(encoding="utf-8"))
         out.append({"job": d["job"], "title": d.get("title"), "engine": d["engine"], "status": d["status"],
                     "release_ready": d["release_ready"], "files": d.get("files"), "assets": d.get("assets"),
                     "created": d.get("created_utc"), "candidates": d.get("candidates"),
@@ -89,12 +89,33 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _trusted(self, post: bool) -> bool:
+        """Block other web pages from driving the dashboard. Host must be our own loopback name
+        (stops DNS rebinding); a POST must come from our own page and be JSON (a cross-site
+        form cannot send JSON without a CORS preflight, which this server never answers)."""
+        port = self.server.server_address[1]
+        if not host_allowed(self.headers.get("Host"), port):
+            return False
+        if post:
+            if not origin_allowed(self.headers.get("Origin"), port):
+                return False
+            if not json_content_type(self.headers.get("Content-Type")):
+                return False
+        return True
+
+    def _job_segment(self, path: str):
+        seg = unquote(path.split("/")[3]) if len(path.split("/")) > 3 else ""
+        from app.core.pipeline import JOB_ID
+        return seg if JOB_ID.fullmatch(seg) else None
+
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
     def do_GET(self):  # noqa: N802
         path = urlparse(self.path).path
+        if not self._trusted(post=False):
+            return self._send(403, {"error": "forbidden"})
         if path == "/":
             return self._send(200, HTML.read_bytes(), CT[".html"])
         if path == "/api/options":
@@ -104,8 +125,11 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/releases":
             return self._send(200, _releases())
         if path.startswith("/api/releases/"):
-            p = ROOT / "releases" / unquote(path.split("/")[3]) / "manifest.json"
-            return self._send(200, json.loads(p.read_text())) if p.exists() else self._send(404, {"error": "not found"})
+            seg = self._job_segment(path)
+            if seg is None:
+                return self._send(404, {"error": "not found"})
+            p = ROOT / "releases" / seg / "manifest.json"
+            return self._send(200, json.loads(p.read_text(encoding="utf-8"))) if p.exists() else self._send(404, {"error": "not found"})
         if path == "/api/status":
             from app.integrations.status import report
             return self._send(200, report())
@@ -120,6 +144,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         path = urlparse(self.path).path
+        if not self._trusted(post=True):
+            return self._send(403, {"error": "forbidden"})
         try:
             body = self._body()
         except json.JSONDecodeError:
@@ -144,8 +170,11 @@ class H(BaseHTTPRequestHandler):
         if path.startswith("/api/releases/") and path.endswith(("/approve", "/reject")):
             from app.cli import _set_approval
             parts = path.split("/")
+            seg = self._job_segment(path)
+            if seg is None or len(parts) != 5:
+                return self._send(404, {"error": "not found"})
             try:
-                return self._send(200, _set_approval(unquote(parts[3]), parts[4] == "approve", body.get("reason")))
+                return self._send(200, _set_approval(seg, parts[4] == "approve", body.get("reason")))
             except SystemExit as e:
                 return self._send(409, {"error": str(e)})
             except FileNotFoundError:
@@ -155,6 +184,27 @@ class H(BaseHTTPRequestHandler):
             threading.Thread(target=_shutdown, daemon=True).start()
             return None
         return self._send(404, {"error": "not found"})
+
+
+BIND = "127.0.0.1"  # IPv4 loopback only: ::1 and every non-loopback interface cannot connect at all
+
+
+def host_allowed(host: str | None, port: int) -> bool:
+    """Host header must name this server by its loopback address or 'localhost' (blocks DNS rebinding)."""
+    return host in (f"{BIND}:{port}", f"localhost:{port}")
+
+
+def origin_allowed(origin: str | None, port: int) -> bool:
+    """Exact origin match, scheme included. A missing Origin is allowed on purpose: the CLI `stop` and
+    scripts send none, and the JSON-only rule already blocks form-based CSRF from browsers, which
+    always send Origin on cross-site POSTs. 'null' (sandboxed or file:// pages) is refused."""
+    if origin is None:
+        return True
+    return origin in (f"http://{BIND}:{port}", f"http://localhost:{port}")
+
+
+def json_content_type(value: str | None) -> bool:
+    return (value or "").split(";", 1)[0].strip().lower() == "application/json"
 
 
 SERVER: ThreadingHTTPServer | None = None
@@ -169,7 +219,7 @@ def _shutdown():
 
 def serve(port: int = 8765):
     global SERVER
-    SERVER = ThreadingHTTPServer(("127.0.0.1", port), H)
+    SERVER = ThreadingHTTPServer((BIND, port), H)
     PIDFILE.parent.mkdir(parents=True, exist_ok=True)
     PIDFILE.write_text(str(os.getpid()))
     PORTFILE.write_text(str(port))
@@ -187,10 +237,11 @@ def stop() -> dict:
     """Stop the dashboard: polite HTTP shutdown first, then terminate the PID."""
     if not PIDFILE.exists():
         return {"stopped": False, "reason": "no dashboard PID file; nothing running"}
-    pid = int(PIDFILE.read_text())
-    port = int(PORTFILE.read_text()) if PORTFILE.exists() else 8765
+    pid = int(PIDFILE.read_text(encoding="utf-8"))
+    port = int(PORTFILE.read_text(encoding="utf-8")) if PORTFILE.exists() else 8765
     try:
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/stop", data=b"{}",
+                                                      headers={"Content-Type": "application/json"},
                                                       method="POST"), timeout=3)
         for _ in range(30):
             if not PIDFILE.exists():

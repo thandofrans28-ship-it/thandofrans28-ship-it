@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from app import VERSION
+from app.audio import audio_audit
 from app.audio.analysis import analyse, spectral_fingerprint, variation
 from app.composers import synth, theory
 from app.core import rights
@@ -34,25 +36,31 @@ STABLE = ROOT / "config" / "stable.json"
 
 
 def load_settings(path: Path | None = None) -> dict:
-    return json.loads((path or STABLE).read_text())
+    return json.loads((path or STABLE).read_text(encoding="utf-8"))
 
 
 def log(event: dict):
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG, "a") as f:
+    with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **event}, default=str) + "\n")
 
 
 def _load_index(path: Path = INDEX) -> dict:
-    return json.loads(path.read_text()) if path.exists() else {"fingerprints": {}}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"fingerprints": {}}
 
 
 def _save_index(idx: dict, path: Path = INDEX):
     dump_json(path, idx)
 
 
+JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
 def plan(brief: dict) -> dict:
     """Creative plan: resolve the brief into concrete engine settings. Raises on bad input."""
+    jid = brief.get("id")
+    if jid is not None and not JOB_ID.fullmatch(str(jid)):
+        raise ValueError("brief.id may only use letters, digits, '-' and '_' (max 64)")  # becomes a folder name
     engine = brief.get("engine")
     if engine not in ENGINE_DIR:
         raise ValueError(f"brief.engine must be one of {sorted(ENGINE_DIR)}")
@@ -126,7 +134,7 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
     settings = settings or load_settings()
     t0 = time.time()
     p = plan(brief)
-    profiles = json.loads((ROOT / "config" / "mastering-profiles.json").read_text())["profiles"]
+    profiles = json.loads((ROOT / "config" / "mastering-profiles.json").read_text(encoding="utf-8"))["profiles"]
     prof = profiles[p["profile"]]
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     job = brief.get("id") or f"{p['engine']}-{stamp}-s{p['seed']}"
@@ -152,14 +160,18 @@ def _render_candidate(p, seed, path, settings):
     if p["engine"] == "music":
         comp = theory.compose(p["style"], seed, p["duration"])
         pr = theory.PRESETS[p["style"]]
-        r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False))
+        r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False),
+                         air_db=settings["music"].get("air_db", 0.0),
+                         open_arrangement=settings["music"].get("open_arrangement", False))
         write_wav(path, r["mix"], sr, 32)
         return {"composition": comp, "stems": r["stems"], "settings": {
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),
             "progression": comp.progression_roman, "sections": comp.sections, "motif": comp.motif,
             "repetition_ratio": round(theory.repetition_ratio(comp), 3), "note_count": len(comp.notes)}}
-    layers = [dict(l, min_attack_s=settings["ambient"].get("thunder_min_attack_s", 0.08))
-              if l["type"] == "thunder" else l for l in p["layers"]]
+    thunder = {"min_attack_s": settings["ambient"].get("thunder_min_attack_s", 0.08)}
+    if settings["ambient"].get("thunder_peak_cap"):
+        thunder["peak_cap"] = settings["ambient"]["thunder_peak_cap"]
+    layers = [dict(l, **thunder) if l["type"] == "thunder" else l for l in p["layers"]]
     info = ambient.render_soundscape(layers, p["duration"], path, sr, seed, loop=p["loop"],
                                      crossfade=settings["ambient"]["loop_crossfade_s"],
                                      **{k: v for k, v in _fades(p, settings, raw=True).items()})
@@ -253,7 +265,14 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
     audit = rights.audit(p["assets"], p["engine"], layer_notes)
     final_qa = analyse(final, p["sample_rate"], None, loop=p["loop"], **_fades(p, settings))
     final_gate = quality_gate(final_qa, p["profile"], intentional_transients=transient)
-    hashes = {name: sha256(rel / name) for name in sorted(_all_files(rel))}
+    deep = audio_audit.audit(final, base_report=final_qa)  # report-only: never changes release_ready
+    deep_audit = {k: deep.get(k) for k in ("band_energy_pct", "spectral_centroid_hz", "spectral_bandwidth_hz",
+                                           "rolloff85_hz", "mid_side_ratio_db", "mono_folddown_loss_db",
+                                           "repetition", "fades", "spectral_window_s")}
+    deep_audit["advisories"] = audio_audit.advisories(deep, p["engine"])
+    dump_json(rel / "audit.json", deep_audit)
+    files["deep_audit"] = "audit.json"
+    hashes ={name: sha256(rel / name) for name in sorted(_all_files(rel))}
     ready = final_gate["passed"] and audit["passed"]
     manifest = {
         "job": job, "title": title, "engine": p["engine"], "status": "AWAITING_HUMAN_APPROVAL" if ready else "BLOCKED",
@@ -261,6 +280,7 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         "selected_seed": best["seed"], "plan": {k: v for k, v in p.items() if k != "layers"},
         "layers": p.get("layers"), "generation_settings": _jsonable(best.get("settings", {})),
         "mastering": best["mastering"], "qa": final_qa, "quality_gate": final_gate, "rights_audit": audit,
+        "deep_audit": deep_audit,
         "artwork": art, "video": video, "candidates": summary, "refinements": refinements,
         "software": software_versions(), "audioforge_version": VERSION, "git_commit": git_commit(),
         "models_used": [], "samples_used": p["assets"], "output_sha256": hashes,
