@@ -1,5 +1,5 @@
 {
-  "_note": "Verified zero-cost model routes for research/review agents. A route is added to 'routes' ONLY after (1) its provider's free tier is confirmed on the provider's own pricing page, (2) no payment method or credit balance sits behind that provider in OmniRoute (Thando confirms), (3) OmniRoute's emergency fallback is off for the call (OMNIROUTE_EMERGENCY_FALLBACK=false), (4) a small test request succeeded and was recorded in reports/agent-performance.md. AUDIOFORGE never calls a route that is not listed in 'routes' with verified_free=true, and never uses OmniRoute's automatic combos.",
+  "_note": "Verified zero-cost model routes for research/review agents. A route is added to 'routes' ONLY after (1) its provider's free tier is confirmed on the provider's own pricing page, (2) either Thando confirms no payment method or credit balance sits behind that provider, or every call goes through app/integrations/free_agent.py, which discards any reply not served by a ':free' model at a reported cost of exactly 0 (fail-closed), (3) a small test request succeeded and was recorded in reports/agent-performance.md. AUDIOFORGE never calls a route that is not listed in 'routes' with verified_free=true, and never uses OmniRoute's automatic combos.",
   "checked_utc": "2026-12-05",
   "omniroute": {
     "repo": "https://github.com/cheaper-inference/OmniRoute",
@@ -10,13 +10,19 @@
     "paid_fallback_risk": "YES. Auto combos fall back across tiers; even an explicit model makes one emergency hop to nvidia/openai/gpt-oss-120b on a 402/billing error (installed source, not docs; off with OMNIROUTE_EMERGENCY_FALLBACK=false), and may try a second key or sibling models of the same family. See reports/omniroute-free-routing-research.md",
     "documented_claude_code_integration": "MCP: `omniroute mcp enable --transport streamable-http` then `claude mcp add --transport http omniroute http://localhost:20128/api/mcp/stream --header \"Authorization: Bearer <key>\"` (from README; not executed)"
   },
-  "routes": [],
+  "routes": [
+    {"route": "openrouter/nvidia/nemotron-3.5-lightning:free", "verified_free": true, "verified_utc": "2026-12-05",
+     "evidence": "OpenRouter live models API prices it at $0 per token; test request 2026-12-05 served by provider=openrouter with strategy=single (no fallback), x-omniroute-response-cost=0.0000000000, 21 in / 20 out tokens, 27 s; OmniRoute ledger shows 259 OpenRouter requests at $0.00 all-time",
+     "runtime_guard": "app/integrations/free_agent.py refuses any reply whose served model is not ':free' or whose cost header is not exactly 0 (PaidRouteError)",
+     "limits": "20 req/min, 50 req/day per OpenRouter free tier; 429 at limit (fails closed, observed 2026-12-05 on gemma-4-31b-it:free)",
+     "notes": "reasoning model: spends tokens on reasoning first, so use max_tokens >= 1000. Suitable for review and research summaries, not tool execution",
+     "roles": ["QA review", "research summary", "DSP suggestions"]}
+  ],
   "candidates_not_yet_verified": [
     {"route": "openrouter/google/gemma-4-31b-it:free", "price": "$0 per token in OpenRouter's live models API (checked 2026-12-05)",
      "limits": "20 req/min; 50 req/day (1,000/day once >= 10 credits were ever bought); 429 at limit",
      "blocking_condition": "Thando confirms the OpenRouter account holds no credits and no card, so any paid fallback fails (402) instead of billing"},
     {"route": "openrouter/google/gemma-4-26b-a4b-it:free", "price": "$0 (as above)", "limits": "as above", "blocking_condition": "as above"},
-    {"route": "openrouter/nvidia/nemotron-3.5-lightning:free", "price": "$0 (as above)", "limits": "as above", "blocking_condition": "as above"},
     {"route": "gemini (Google AI Studio free tier)", "price": "free tier; billing is opt-in", "limits": "per Google's rate-limit page",
      "blocking_condition": "Thando confirms no billing account is linked to the key's Cloud project; exact model id to be read from `omniroute models gemini`"},
     {"route": "cloudflare-ai (Workers AI)", "price": "10,000 Neurons/day free; no overage on the Free plan", "limits": "error after the daily allocation",

@@ -8,6 +8,7 @@ Python 3.11+, NumPy/SciPy/soundfile/mido. FFmpeg optional (MP3, video).
 .venv/bin/python -m pytest                         # whole suite (~35 s Linux cloud, ~220 s Thando's laptop)
 .venv/bin/python -m app.audio.audio_audit FILE...  # deep audit of any WAV/MP3 -> reports/audio-audit
 .venv/bin/python scripts/run_experiment.py benchmarks/experiments/X.json   # controlled A/B
+.venv/bin/python -m app.integrations.free_agent "question"   # verified-free OmniRoute model, fail-closed; verify its claims
 .venv/bin/python -m app.cli produce --engine ambient --preset rain_night --duration 60
 .venv/bin/python -m app.cli demo                   # five acceptance outputs
 .venv/bin/python -m app.cli improve --cycles 1     # bounded experiment

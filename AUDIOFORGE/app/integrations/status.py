@@ -44,7 +44,8 @@ def report() -> dict:
                 "dashboard": "LOCAL - Python stdlib http.server on 127.0.0.1",
                 "research agents": "LIMITED - Claude Code subagents inside the user's existing plan; no extra spend",
                 "OmniRoute free agents": ("NOT USED - no verified free-only route" if not free_agents_available()
-                                          else "LIMITED FREE QUOTA - verified routes only"),
+                                          else "LIMITED FREE QUOTA - verified routes only, cost-checked per reply "
+                                               "(app/integrations/free_agent.py)"),
                 "neural music models": "NOT INSTALLED - none verified free + commercially licensed + feasible on 8 GB RAM",
             },
         },

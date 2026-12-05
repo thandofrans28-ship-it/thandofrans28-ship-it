@@ -29,5 +29,18 @@ Main session, same day: the official distributor pages for CD Baby (refuses AI a
 
 Assessment: all three were useful and produced checkable, sourced edits. Cost: about 700k subagent tokens. The OmniRoute agent's 97 tool calls were the least efficient, but it found the most important risk.
 
+## OmniRoute free agent: first verified route (2026-12-05)
+Route `openrouter/nvidia/nemotron-3.5-lightning:free`, called only through `app/integrations/free_agent.py` (fail-closed: the served model must end in `:free` and `x-omniroute-response-cost` must be exactly 0). Every call is logged in `logs/free-agent.jsonl` (no prompts stored). All calls cost $0.
+
+| Task (role) | Latency | Tokens in/out | Result | Main-session verdict |
+|---|---|---|---|---|
+| Route test | 27 s | 21 / 20 | served by openrouter, `strategy=single`, cost 0 | route verified |
+| Security review of dashboard hardening (QA) | 40 s, 57 s | 415 / 2500, 6000 | **empty**: all tokens spent on hidden reasoning, even with `effort=low` | fixed by sending `reasoning: {enabled: false}` |
+| Same review, reasoning off | 10.4 s | 415 / 381 | 5 "bypasses" | **0 of 5 valid** (Host/Origin cannot be forged by a browser; missing Host is already refused; query string is never used as a path; no `do_OPTIONS` is the intended CSRF block) |
+| DSP brightness ideas (audio research) | 6.9 s | 200 / 155 | 3 suggestions | 1 useful (high shelf = existing `air_db`), 1 weak, 1 factually wrong (tanh adds odd, not even, harmonics); missed the root cause given in the prompt (lead lowpass) |
+
+Assessment: zero-cost and fast once reasoning is off, but unreliable on correctness. Use it only for cheap brainstorming or second opinions, and verify every claim in the main session. Never use it for security sign-off or as a gate. Daily cap: 50 requests on this account.
+
 ## Free-tier failures
-None recorded: no free-tier route was called.
+- 2026-12-05 `openrouter/google/gemma-4-31b-it:free`: 429 `model_cooldown` ("All credentials ... are cooling down"). It failed closed, with no paid fallback. Hypothesis, not checked: another session using the same gateway had used up that model's free quota.
+- 2026-12-05 nemotron: 2 empty replies (reasoning consumed the budget), $0 each.
