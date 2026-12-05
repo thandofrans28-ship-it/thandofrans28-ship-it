@@ -147,3 +147,12 @@ def test_underwater_detail_adds_energy_above_2khz():
     detailed = audio_audit.spectral(_render_underwater({"low_cut_hz": 25, "detail": 0.6}), SR)["band_energy_pct"]
     hi = lambda b: b["2000-6000Hz"] + b["6000-22050Hz"]
     assert hi(detailed) > 10 * max(hi(dark), 1e-6)
+
+
+def test_moving_mean_equals_the_convolution_it_replaced():
+    from app.audio.analysis import moving_mean_same
+    rng = np.random.default_rng(4)
+    for n, win in ((44100, 2205), (5000, 2205), (2206, 2205), (100, 7), (2205, 2205)):
+        x = rng.standard_normal(n) ** 2
+        np.testing.assert_allclose(moving_mean_same(x, win), np.convolve(x, np.ones(win) / win, mode="same"),
+                                   rtol=1e-9, atol=1e-12)

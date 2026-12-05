@@ -48,7 +48,7 @@ def _worker():
             elif job["kind"] == "longform":
                 from app.core.longform import produce_longform
                 lf = job["longform"]
-                m = produce_longform(lf["mode"], lf["minutes"], lf["seed"], lf["timbre"],
+                m = produce_longform(lf["mode"], lf["minutes"], lf["seed"], lf["timbre"], bed=lf.get("bed"),
                                      progress=lambda s: job["progress"].append(s), cancel=job["cancel"])
                 job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"],
                                  "duration_s": m["duration_s"]}
@@ -65,26 +65,29 @@ def _worker():
 def _options():
     from app.composers.theory import PRESETS
     from app.engines import game, presets
-    from app.core.longform import MODES
+    from app.core.longform import BEDS, MODES
     return {"engines": ["music", "ambient", "sleep", "noise", "game"], "styles": sorted(PRESETS),
             "presets": {"ambient": sorted(presets.AMBIENT_PRESETS), "sleep": sorted(presets.SLEEP_PRESETS),
                         "noise": sorted(presets.NOISE_PRESETS)}, "game_assets": game.ASSETS,
-            "longform": {k: v["presets_min"] for k, v in MODES.items()}}
+            "longform": {k: v["presets_min"] for k, v in MODES.items()}, "beds": sorted(BEDS)}
 
 
 def longform_job(body: dict) -> dict:
     """Validate a long-form request from the dashboard (raises ValueError)."""
-    from app.core.longform import MODES
+    from app.core.longform import BEDS, MODES
     mode = body.get("mode")
     if mode not in MODES:
         raise ValueError(f"mode must be one of {sorted(MODES)}")
     minutes = float(body.get("minutes", 0))
     if not 1 <= minutes <= 720:
         raise ValueError("minutes must be between 1 and 720")
-    timbre = body.get("timbre", "v2")
+    timbre = body.get("timbre", "v1")
     if timbre not in ("v1", "v2"):
         raise ValueError("timbre must be v1 or v2")
-    return {"mode": mode, "minutes": minutes, "seed": int(body.get("seed", 1)), "timbre": timbre}
+    bed = body.get("bed") or None
+    if bed is not None and bed not in BEDS:
+        raise ValueError(f"bed must be one of {sorted(BEDS)}")
+    return {"mode": mode, "minutes": minutes, "seed": int(body.get("seed", 1)), "timbre": timbre, "bed": bed}
 
 
 def _releases():

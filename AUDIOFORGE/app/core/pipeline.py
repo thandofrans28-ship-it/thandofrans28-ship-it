@@ -168,7 +168,9 @@ def _render_candidate(p, seed, path, settings):
         return {"composition": comp, "stems": r["stems"], "settings": {
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),
             "progression": comp.progression_roman, "sections": comp.sections, "motif": comp.motif,
-            "repetition_ratio": round(theory.repetition_ratio(comp), 3), "note_count": len(comp.notes)}}
+            "repetition_ratio": round(theory.repetition_ratio(comp), 3), "note_count": len(comp.notes),
+            # loops start this far into the composition (MIDI is not rotated): see synth._steady_cut
+            "loop_offset_s": r.get("loop_offset_s")}}
     thunder = {"min_attack_s": settings["ambient"].get("thunder_min_attack_s", 0.08)}
     if settings["ambient"].get("thunder_peak_cap"):
         thunder["peak_cap"] = settings["ambient"]["thunder_peak_cap"]

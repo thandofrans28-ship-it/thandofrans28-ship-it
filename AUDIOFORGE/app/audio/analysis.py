@@ -64,6 +64,18 @@ def gated_loudness(seg_ms: np.ndarray) -> float:
     return float(-0.691 + 10 * np.log10(g2.mean())) if len(g2) else -np.inf
 
 
+def moving_mean_same(x: np.ndarray, win: int) -> np.ndarray:
+    """Equal to np.convolve(x, np.ones(win) / win, mode="same"), in O(n) via a cumulative sum.
+    The convolution was O(n * win): about 1e9 operations per 10 s block, hours on an 8 h file."""
+    n = len(x)
+    s = np.concatenate([[0.0], np.cumsum(x, dtype=np.float64)])
+    o = (win - 1) // 2
+    i = np.arange(n)
+    hi = np.minimum(i + o, n - 1) + 1
+    lo = np.clip(i + o - win + 1, 0, n)
+    return (s[hi] - s[lo]) / win
+
+
 def analyse(path: Path, expected_sr: int | None = None, expected_duration: float | None = None,
             loop: bool = False, ignore_head_s: float = 0.0, ignore_tail_s: float = 0.0) -> dict:
     path = Path(path)
@@ -114,7 +126,7 @@ def analyse(path: Path, expected_sr: int | None = None, expected_duration: float
             win = max(1, int(0.05 * sr))
             for c in range(ch):
                 h2 = hp[:, c] ** 2
-                local = np.sqrt(np.convolve(h2, np.ones(win) / win, mode="same")) + 1e-9
+                local = np.sqrt(np.maximum(moving_mean_same(h2, win), 0.0)) + 1e-9
                 spikes = (np.abs(hp[:, c]) > 25 * local) & (np.abs(hp[:, c]) > 10 ** (-40 / 20))
                 clicks += int(np.count_nonzero(np.diff(spikes.astype(np.int8)) == 1))
             allk = np.vstack([carry, kw])

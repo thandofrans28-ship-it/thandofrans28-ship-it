@@ -14,7 +14,12 @@ sys.path.insert(0, str(ROOT))
 from app.core.longform import produce_longform  # noqa: E402
 
 LOG = ROOT / "logs" / "demo-collection.log"
-LONG = [("study", 30, 601), ("work", 60, 602), ("dining", 60, 603), ("sleep", 480, 604)]
+sys.path.insert(0, str(ROOT / "scripts"))
+from verify_renders import verify  # noqa: E402
+
+# (mode, minutes, seed, continuous ambient bed or None)
+LONG = [("study", 30, 601, None), ("work", 60, 602, None), ("dining", 60, 603, None),
+        ("sleep", 480, 604, "sleep_brown_rain")]
 
 
 def log(msg):
@@ -32,13 +37,17 @@ def main():
                             str(ROOT / "benchmarks" / "experiments" / "demos-2026-12-05.json")],
                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
         log(f"short demos: exit {r.returncode}; {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-300:]}")
-    for mode, minutes, seed in LONG:
+    for mode, minutes, seed, bed in LONG:
         log(f"{mode} {minutes} min: start")
         try:
-            m = produce_longform(mode, minutes, seed=seed, timbre="v2", progress=log,
-                                 job=f"demo-long-{mode}-{minutes}min")
+            job = f"demo-long-{mode}-{minutes}min"
+            m = produce_longform(mode, minutes, seed=seed, timbre="v2", progress=log, job=job, bed=bed)
             log(f"{mode} {minutes} min: " + json.dumps({k: m[k] for k in (
                 "duration_s", "duration_exact", "status", "max_boundary_step_db", "realtime_factor", "peak_rss_mb")}))
+            v = verify(ROOT / "releases" / job)
+            log(f"{mode} {minutes} min verified: " + json.dumps({k: v.get(k) for k in (
+                "duration_s", "subtype", "integrated_lufs", "true_peak_dbtp", "silent_runs", "mp3_matches_master")}
+                | {"boundary_median_percentile": v.get("transitions", {}).get("median_percentile")}))
         except Exception as e:  # noqa: BLE001 - keep going with the next job, record the failure
             log(f"{mode} {minutes} min: FAILED {e!r}")
     log("collection: done")

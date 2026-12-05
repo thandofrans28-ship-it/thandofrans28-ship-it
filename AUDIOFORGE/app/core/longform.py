@@ -31,6 +31,7 @@ from app import VERSION
 from app.audio import audio_audit
 from app.audio.analysis import analyse, gated_loudness, k_weighting_sos
 from app.composers import synth, theory
+from app.engines import ambient, presets
 from app.core import dsp
 from app.core.io import ROOT, dump_json, git_commit, sha256, software_versions
 from app.export import export
@@ -55,6 +56,17 @@ MODES = {
 }
 class LongformCancelled(RuntimeError):
     """The render was cancelled between movements; the partial FLAC and a CANCELLED manifest remain."""
+
+
+# optional continuous beds: only the restrained presets (no thunder, sparse transients)
+BEDS = {**presets.SLEEP_PRESETS, **presets.NOISE_PRESETS}
+
+
+def _render_bed(layers, n: int) -> np.ndarray:
+    """n samples of the bed, in the ambient engine's chunk size (its layers are streaming and stateful)."""
+    step = int(ambient.CHUNK_SECONDS * SR)
+    return np.concatenate([sum(l.render(min(step, n - s)) * dsp.db_to_amp(l.p.gain_db) for l in layers)
+                           for s in range(0, n, step)])
 
 
 TARGET_LUFS = {"sleep": -30.0, "background": -20.0}
@@ -95,11 +107,22 @@ def true_peak(x: np.ndarray) -> float:
     return float(np.abs(signal.resample_poly(x, 4, 1, axis=0)).max())
 
 
-def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: float) -> dict:
-    """Deterministic musical plan for movement i (seeded by the job seed and the index)."""
+STYLE_KEEP_P = 0.7    # continuity: chance a movement keeps the previous movement's style
+TEMPO_DRIFT_BPM = 3   # continuity: max tempo change between neighbouring movements
+
+
+def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: float, continuity: bool = True,
+                  last: bool = False) -> dict:
+    """Deterministic musical plan for movement i (seeded by the job seed and the index).
+    continuity=True (default): style mostly carries over, tempo drifts by at most TEMPO_DRIFT_BPM, and only
+    the first movement has an intro and only the last an outro, so joins do not dip in energy every few
+    minutes. continuity=False reproduces the first engine (independent style and tempo, intro+outro each)."""
     m = MODES[mode]
     rng = np.random.default_rng([seed, i, 6151])
+    crng = np.random.default_rng([seed, i, 6152])  # continuity draws: separate, so continuity=False is unchanged
     style = m["styles"][int(rng.integers(len(m["styles"])))]
+    if continuity and prev is not None and crng.uniform() < STYLE_KEEP_P:
+        style = prev["style"]
     pr = theory.PRESETS[style]
     if prev is None:
         key = int(rng.integers(0, 12))
@@ -108,14 +131,23 @@ def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: flo
         key = (prev["key_root"] + (7 if rng.uniform() < 0.5 else 5)) % 12 if rng.uniform() < 0.3 else prev["key_root"]
         scale = prev["scale"] if prev["scale"] in pr["scales"] else str(rng.choice(pr["scales"]))
     tempo = float(rng.integers(*m["tempo"])) if m["tempo"] else None
-    return {"index": i, "style": style, "seed": int(rng.integers(1, 2 ** 31 - 1)), "key_root": key, "scale": scale,
-            "tempo": tempo, "target_s": round(float(target_s), 1)}
+    mv = {"index": i, "style": style, "seed": int(rng.integers(1, 2 ** 31 - 1)), "key_root": key, "scale": scale,
+          "tempo": tempo, "target_s": round(float(target_s), 1)}
+    if continuity:
+        lo, hi = m["tempo"] or pr["tempo"]
+        if prev is None or prev.get("tempo") is None:
+            mv["tempo"] = tempo or float(crng.integers(lo, hi + 1))
+        else:
+            mv["tempo"] = float(np.clip(prev["tempo"] + crng.integers(-TEMPO_DRIFT_BPM, TEMPO_DRIFT_BPM + 1), lo, hi))
+    if continuity:
+        mv.update(open_start=prev is not None, open_end=not last)
+    return mv
 
 
 def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
     m = MODES[mode]
     c = theory.compose(mv["style"], mv["seed"], mv["target_s"], key_root=mv["key_root"], scale=mv["scale"],
-                       tempo=mv["tempo"])
+                       tempo=mv["tempo"], open_start=mv.get("open_start", False), open_end=mv.get("open_end", False))
     rng = np.random.default_rng([mv["seed"], 77])
     kept = []
     for n in c.notes:
@@ -134,14 +166,17 @@ def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
                         timbre=timbre, keep_stems=False)["mix"]
 
 
-def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2", out_root: Path | None = None,
-                     mp3: bool = True, progress=print, job: str | None = None, cancel=None) -> dict:
+def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1", out_root: Path | None = None,
+                     mp3: bool = True, progress=print, job: str | None = None, cancel=None,
+                     continuity: bool = True, bed: str | None = None, bed_lu_below: float = 8.0) -> dict:
     """cancel: optional threading.Event; checked between movements. On cancel the partial FLAC is kept,
     marked CANCELLED in its manifest, and LongformCancelled is raised."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {sorted(MODES)}")
     if not 1 <= minutes <= 720:
         raise ValueError("minutes must be between 1 and 720")
+    if bed is not None and bed not in BEDS:
+        raise ValueError(f"bed must be one of {sorted(BEDS)}")
     m = MODES[mode]
     prof = m["profile"]
     t0 = time.time()
@@ -151,8 +186,15 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
     final = rel / f"{job}.flac"
     total = int(round(minutes * 60 * SR))
     xf = int(m["xfade_s"] * SR)
+    # a short piece must not be all fade: each fade is at most a quarter of the duration
+    fade_in_s, fade_out_s = min(m["fade_in_s"], minutes * 15), min(m["fade_out_s"], minutes * 15)
     target_db, ceil_db = TARGET_LUFS[prof], CEILING_DBTP[prof]
     movements, boundaries, written, carry, prev, i = [], [], 0, None, None, 0
+    bed_layers, bed_gain = None, 0.0
+    if bed:  # one continuous texture under every movement: it does not restart at joins, so it masks them
+        probe = _render_bed(ambient.build_layers(BEDS[bed], SR, seed), 30 * SR)
+        bed_gain = dsp.db_to_amp(target_db - bed_lu_below - loudness_lufs(probe))
+        bed_layers = ambient.build_layers(BEDS[bed], SR, seed)
     with sf.SoundFile(str(final), "w", samplerate=SR, channels=2, format="FLAC", subtype="PCM_24") as w:
         while written < total:
             if cancel is not None and cancel.is_set():
@@ -163,7 +205,8 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
             last = remaining / SR <= hi + m["xfade_s"]
             # compose() rounds to whole chord cycles (can fall ~half a cycle short), so the final movement
             # overshoots by 40 s and is trimmed to the exact duration under the closing fade.
-            mv = plan_movement(mode, seed, i, prev, remaining / SR + m["xfade_s"] + 40.0 if last else want)
+            mv = plan_movement(mode, seed, i, prev, remaining / SR + m["xfade_s"] + 40.0 if last else want,
+                               continuity=continuity, last=last)
             x = render_movement(mode, mv, timbre)
             lufs = loudness_lufs(x)
             g_db = target_db - lufs if np.isfinite(lufs) else 0.0
@@ -181,9 +224,11 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
             carry = None if last else x[-xf:]
             take = min(len(body), total - written)
             body = body[:take]
-            gi = np.arange(written, written + take)  # global sample positions for the mode's fades
+            if bed_layers:
+                body = body + bed_gain * _render_bed(bed_layers, take)
+            gi =np.arange(written, written + take)  # global sample positions for the mode's fades
             env = np.ones(take)
-            fi, fo = int(m["fade_in_s"] * SR), int(m["fade_out_s"] * SR)
+            fi, fo = int(fade_in_s * SR), int(fade_out_s * SR)
             env = np.where(gi < fi, np.sin(np.pi / 2 * gi / max(fi, 1)) ** 2, env)
             env = np.where(gi >= total - fo, np.cos(np.pi / 2 * np.clip((gi - (total - fo)) / max(fo, 1), 0, 1)) ** 2, env)
             w.write(np.clip(body * env[:, None], -1.0, 1.0).astype(np.float32))
@@ -203,7 +248,7 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
         progress(f"cancelled after {written / SR / 60:.1f} min; partial file kept as {final.name}")
         raise LongformCancelled(job)
     progress("QA: analysing the full file (streaming)")
-    qa = analyse(final, SR, minutes * 60, ignore_head_s=m["fade_in_s"], ignore_tail_s=m["fade_out_s"])
+    qa = analyse(final, SR, minutes * 60, ignore_head_s=fade_in_s, ignore_tail_s=fade_out_s)
     gate = quality_gate(qa, "sleep" if prof == "sleep" else "background")
     deep = audio_audit.audit(final, base_report=qa)
     deep_audit = {k: deep.get(k) for k in ("band_energy_pct", "spectral_centroid_hz", "rolloff85_hz",
@@ -222,7 +267,8 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v2
         "job": job, "title": f"{mode.title()} · {minutes:g} min", "engine": "longform", "mode": mode,
         "minutes_requested": minutes,
         "duration_s": qa["duration_s"], "duration_exact": abs(qa["duration_s"] - minutes * 60) < 0.05,
-        "seed": seed, "timbre": timbre, "profile": "sleep" if prof == "sleep" else "background",
+        "seed": seed, "timbre": timbre, "continuity": continuity,
+        "bed": {"preset": bed, "lu_below_music": bed_lu_below, "layers": BEDS[bed]} if bed else None, "profile": "sleep" if prof == "sleep" else "background",
         "target_lufs": target_db, "movements": movements, "boundaries_s": boundaries,
         "boundary_level_steps_db": steps, "max_boundary_step_db": max(steps) if steps else 0.0,
         "qa": qa, "quality_gate": gate, "deep_audit": deep_audit, "files": files,

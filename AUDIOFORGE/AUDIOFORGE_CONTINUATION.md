@@ -3,16 +3,24 @@
 Read this first in every new session, then run the "Resume checklist". Keep it current at the end of each
 session. Facts here were true when written; verify before building on them.
 
-## Where things stand (2026-12-05, end of session 3 on the laptop)
+## Where things stand (2026-12-05, session 4 on the laptop)
 
 - Branch `claude/audioforge-local-recovery`, draft PR #7 stacked on draft PR #6 (#6 untouched at `0e4ee76`).
-  Last pushed commit `9743ec8`. CI green on `ea490b7`; re-check on the newest head.
-- Stable settings `stable-3` (v1 timbre). Rollback copies in `config/history/`.
-- Tests: 156 pass locally (`.\.venv\Scripts\python.exe -m pytest -q`, ~4-5 min on the laptop).
-- Running when this was written: `scripts/render_demo_collection.py` (log `logs/demo-collection.log`): five short
-  v2 demos, then long-form study 30 min, work 60 min, dining 60 min, sleep 480 min. Outputs in
-  `releases/demo-*` and `releases/demo-long-*`. If the log does not end in "collection: done", rerun the
-  missing jobs (`--long-only` skips the short demos).
+  CI green on `f12c7fe`; re-check on the newest head.
+- Stable settings `stable-3` (v1 timbre). Rollback copies in `config/history/`. Long-form now also defaults to v1.
+- Tests: 180 pass locally, 0 fail, 0 skip (~11 min on the laptop while other renders run).
+- Session 4 found and fixed, by checking the actual rendered files:
+  - v2 pad was a DC constant (silent after the high-pass): 22.8 s and 44.1 s silent stretches in the study demo.
+    The first demo collection is invalid and kept only for the record in `releases/_superseded-padbug-2026-12-05/`.
+  - Game loop failed its 3 dB join gate (8-10 dB): loops now start at the steadiest point of bar 1.
+  - Long-form continuity rules (style kept p=0.7, tempo drift <=3 BPM, intro/outro only at the ends):
+    join level steps ~2.3 -> ~1.0 dB, but joins still rank ~90th percentile of abruptness. Not solved.
+  - Optional ambient bed (`--bed`, sleep/noise presets only); fades clamped to 25 % of short pieces.
+  - QA click detector: O(n*w) convolution replaced by an exact cumulative-sum mean (equality test pinned).
+- Running when this was written: re-render of the full collection, `scripts/render_demo_collection.py`
+  (log `logs/demo-collection.log`, after the "=== re-render" line). Sleep 480 min uses bed `sleep_brown_rain`.
+  Each long-form job is verified from the actual file (`scripts/verify_renders.py`). If the log does not end in
+  "collection: done", rerun missing jobs (`--long-only` skips the short demos).
 
 ## What exists (code locations)
 
@@ -27,17 +35,24 @@ session. Facts here were true when written; verify before building on them.
 | Deep audit per release | `app/audio/audio_audit.py` -> `audit.json` | report-only advisories |
 | Free agents (fail-closed) | `app/integrations/free_agent.py`, `config/free-model-registry.json` | Gemini 3.5 Flash-Lite + OpenRouter Nemotron :free |
 | Agent benchmark | `scripts/agent_benchmark.py` | Gemini 11/11, Nemotron 9/11 |
-| Dashboard | `app/dashboard/` | exact Origin/Host checks; no long-form controls yet |
+| Dashboard | `app/dashboard/` | exact Origin/Host checks; long-form panel with bed, cancel |
+| Render verification | `scripts/verify_renders.py` | reads actual masters/MP3s: duration, LUFS, TP, silence, join abruptness |
+| A/B scripts | `scripts/timbre_ab.py`, `scripts/longform_ab.py` | results in `reports/experiments/` |
+| Competitor facts | vault `01 - Research/Competitor Landscape 2026-12.md` | sourced; several prices UNVERIFIED |
 | Improve loop | `app/core/improve.py` | every tunable tried; all rejected after stable-3 |
 
 ## Open work, in priority order
 
 1. **Listen** (Thando): the demo collection, and the A/B pairs in Next Actions. Then decide v1 vs v2 timbre.
    v2 promotion needs your listening verdict on at least 3 styles (decision rule in vault Technical Decisions).
-2. Long-form sleep: add an optional continuous ambient bed (rain/brown noise via `ambient.render_soundscape`,
-   which already streams) under the movements; measure boundary steps again.
-3. Dashboard: long-form controls (mode, duration presets, progress, cancel), wired to `produce_longform`
-   in the existing job queue. Keep the `_trusted` checks.
+2. Long-form joins are still detectable (scripts/longform_ab.py, verify_renders "abruptness percentile").
+   Hypotheses to test one at a time: shorter, downbeat-aligned crossfades for drum styles (10 s of two
+   unsynced grooves); carry the motif across movements; change style only at a key change. Measure with
+   the bed on and off.
+3. QA of an 8 h file is slow: `resample_poly` 4x true peak is ~47 % of analyse() time. Options: float32
+   blocks, or a cheaper inter-sample peak estimate validated against the current numbers.
+4. Focus style is very dark (centroid ~306 Hz, <2 % energy above 2 kHz in both timbres).
+5. Peak RAM reached 1.6 GB in one long-form run (laptop has 7.7 GB). Find which movement and why.
 4. Composition depth: countermelodies and per-genre arrangement profiles (the engine shares one form
    template across styles today). New genres (house, techno, synthwave, dnb, jazz-inspired) need drum and
    harmony rules first; do not list a genre as supported before a listened-to demo exists.

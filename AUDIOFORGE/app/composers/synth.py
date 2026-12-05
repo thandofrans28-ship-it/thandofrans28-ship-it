@@ -103,8 +103,10 @@ def voice_v2(name: str, f: float, dur_s: float, vel: float, sr: int, rng, lead_c
         t = np.arange(n) / sr
         x = np.zeros(n)
         for d in (-0.0035, 0.0, 0.004):
+            # vib must be a length-n array: np.cumsum of a scalar is one sample long, which the
+            # saw bank turned into a DC constant (the pad was silent after the 25 Hz high-pass).
             vib = 1.0 + (0.0035 * np.sin(dsp.TWO_PI * rng.uniform(4.8, 5.6) * t + rng.uniform(0, 6.28))
-                         * np.clip((t - 0.4) / 0.6, 0, 1) if strings else 0.0)
+                         * np.clip((t - 0.4) / 0.6, 0, 1) if strings else np.zeros(n))
             ph = dsp.TWO_PI * np.cumsum(f * (1 + d) * vib) / sr
             x += _saw_bank(ph, f, sr, 24, rng)
         cutoff = min(f * ((6.0 + 8.0 * vel) if strings else (4.0 + 6.0 * vel)) + (1500 if strings else 1000), sr * 0.45)
@@ -208,6 +210,21 @@ def _circular(fn, x: np.ndarray) -> np.ndarray:
     return fn(np.concatenate([x, x]))[len(x):]
 
 
+def _steady_cut(mix: np.ndarray, sr: int, search: int, win_s: float = 0.05) -> int:
+    """Offset within the first `search` samples where the 50 ms before and after (circularly) differ least
+    in level. A loop that wraps onto a kick downbeat jumps 8-10 dB at the join; mid-sustain it does not."""
+    w = int(win_s * sr)
+    search = max(1, min(search, len(mix) - w))
+    e = (mix ** 2).sum(axis=1)
+    ext = np.concatenate([e[-w:], e[: search + w]])
+    cs = np.concatenate([[0.0], np.cumsum(ext)])
+    o = np.arange(0, min(search, len(mix)), max(1, int(0.005 * sr)))  # 5 ms grid
+    before = (cs[o + w] - cs[o]) / w
+    after = (cs[o + 2 * w] - cs[o + w]) / w
+    step = np.abs(10 * np.log10((before + 1e-20) / (after + 1e-20)))
+    return int(o[int(np.argmin(step))])
+
+
 def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi: bool = False,
            air_db: float = 0.0, open_arrangement: bool = False, timbre: str = "v1", loop: bool = False,
            keep_stems: bool = True) -> dict:
@@ -278,8 +295,10 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
         b, a = _biquad_highshelf(sr, 4000.0, air_db)
         mix = apply(lambda x: signal.lfilter(b, a, x, axis=0), mix)
     mix = apply(lambda x: signal.sosfilt(dsp.butter("highpass", 25, sr, 2), x, axis=0), mix)
-    if loop:
-        return {"mix": mix, "stems": out}
+    if loop:  # any rotation of a circular signal is still seamless: start where the level is steadiest
+        off = _steady_cut(mix, sr, int(4 * spb * sr))
+        return {"mix": np.roll(mix, -off, axis=0), "stems": {k: np.roll(v, -off, axis=0) for k, v in out.items()},
+                "loop_offset_s": round(off / sr, 4)}
     trim = int((c.seconds + 2.5) * sr)
     mix = dsp.fade(mix[:trim], sr, 0.01, 2.0)
     return {"mix": mix, "stems": {k: v[:trim] for k, v in out.items()}}

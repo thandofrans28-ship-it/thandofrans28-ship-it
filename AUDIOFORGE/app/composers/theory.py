@@ -193,8 +193,9 @@ def develop(motif, rng, how: str):
 
 def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: int | None = None,
             key_root: int | None = None, scale: str | None = None, tempo: float | None = None,
-            loop: bool = False) -> Composition:
-    """loop=True: no intro/outro (a loop's end must flow back into its start at the same energy)."""
+            loop: bool = False, open_start: bool = False, open_end: bool = False) -> Composition:
+    """loop=True: no intro/outro (a loop's end must flow back into its start at the same energy).
+    open_start / open_end: drop only the intro / only the outro (inner movements of a long-form piece)."""
     if style not in PRESETS:
         raise ValueError(f"unknown style {style!r}; choose from {sorted(PRESETS)}")
     pr = PRESETS[style]
@@ -215,7 +216,8 @@ def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: 
         plan = (["A"] if cycles == 1 else ["intro", "A", "outro"] if cycles <= 3 else
                 ["intro", "A", "B", "A2", "outro"] if cycles <= 6 else
                 ["intro", "A", "B", "break", "A2", "B2", "outro"])
-    per = [cycles // len(plan)] * len(plan)
+        plan = [s for s in plan if not (open_start and s == "intro" or open_end and s == "outro")] or ["A"]
+    per =[cycles // len(plan)] * len(plan)
     for i in range(cycles - sum(per)):
         per[1 + i % max(1, len(plan) - 2)] += 1
     sections = [(name, n * cycle) for name, n in zip(plan, per) if n > 0]

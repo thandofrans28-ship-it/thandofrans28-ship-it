@@ -37,6 +37,24 @@ def test_every_v2_voice_is_finite_and_bounded(name):
         assert np.all(np.isfinite(x)) and np.abs(x).max() < 2.0
 
 
+@pytest.mark.parametrize("name", ["pad", "strings", "lead", "bass", "pluck", "bell", "keys", "sub"])
+def test_every_v2_voice_is_audible_tone_not_dc(name):
+    # Regression: the v2 pad was a DC constant (np.cumsum of a scalar), inaudible after the mix high-pass.
+    from scipy import signal
+    from app.core import dsp
+    x = synth.voice_v2(name, 220.0, 1.0, 0.8, SR, np.random.default_rng(1))
+    ac = signal.sosfilt(dsp.butter("highpass", 25, SR, 2), x)
+    rms = lambda v: np.sqrt((v ** 2).mean())
+    assert rms(ac) > 0.5 * rms(x)  # most energy is tone, not DC (Karplus-Strong pluck carries ~12 % DC)
+
+
+def test_v2_pad_alone_is_audible_in_the_mix():
+    c = theory.compose("ambient", 3, 12.0)
+    c.notes = [n for n in c.notes if n.track == "pad"]
+    mix = synth.render(c, SR, 3, 0.3, timbre="v2")["mix"]
+    assert 20 * np.log10(np.sqrt((mix[SR:3 * SR] ** 2).mean()) + 1e-12) > -40
+
+
 def test_unknown_timbre_is_refused(comp):
     with pytest.raises(ValueError):
         synth.render(comp, SR, 1, 0.3, timbre="v3")
@@ -60,6 +78,8 @@ def test_music_loop_is_exact_length_and_seamless(timbre):
     k = int(round(4 * 4 * 60.0 / c.tempo * SR))
     inner = loop_continuity(mix[k - w:k], mix[k:k + w])
     assert join["level_step_db"] <= inner["level_step_db"] + 6.0
+    # the start is rotated to a steady point, so the wrap meets the game_loop profile's 3 dB limit
+    assert join["level_step_db"] <= 3.0
     # no fade-in: the opening is as loud as the body (a faded start would break the loop)
     db = lambda v: 20 * np.log10(np.sqrt((v ** 2).mean()) + 1e-12)
     assert db(mix[: SR // 2]) > db(mix) - 10
