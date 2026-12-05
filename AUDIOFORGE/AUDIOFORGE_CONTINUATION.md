@@ -51,8 +51,16 @@ session. Facts here were true when written; verify before building on them.
    the bed on and off.
 3. QA of an 8 h file is slow: `resample_poly` 4x true peak is ~47 % of analyse() time. Options: float32
    blocks, or a cheaper inter-sample peak estimate validated against the current numbers.
-4. Focus style is very dark (centroid ~306 Hz, <2 % energy above 2 kHz in both timbres).
-5. Peak RAM reached 1.6 GB in one long-form run (laptop has 7.7 GB). Find which movement and why.
+4. Gate gap: the `background` profile passed a study file with 81 s of silence (22.8 s at the start); only
+   the sleep profile checks silence. Decide a sourced or explicitly product-defined rule (e.g. no silent run
+   > 2 s in the body of music) before adding it; `verify_renders.py` reports silent runs meanwhile.
+   (The sleep gate did block the pad-bug 8 h file: 7 % silence, 121 dB/100 ms rise.)
+5. Focus style is very dark (centroid ~306 Hz, <2 % energy above 2 kHz in both timbres).
+6. Synth speed: with the pad fixed, a 150 s sleep movement took 88 s while another session ran tests
+   (saw bank 22 s after the wavetable change, chorus 15 s, render loop 15 s). Long-form demos ran at
+   1.2-3.6x realtime; the 8 h sleep needs ~3-4 h. Next: float32 voice buffers, a cheaper chorus
+   (one interpolated read per channel is already used; check np.interp cost vs a fractional-delay FIR).
+7. Peak RAM reached 1.6 GB in one long-form run (laptop has 7.7 GB). Find which movement and why.
 4. Composition depth: countermelodies and per-genre arrangement profiles (the engine shares one form
    template across styles today). New genres (house, techno, synthwave, dnb, jazz-inspired) need drum and
    harmony rules first; do not list a genre as supported before a listened-to demo exists.

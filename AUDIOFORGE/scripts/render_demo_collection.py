@@ -2,6 +2,7 @@
 
     python scripts/render_demo_collection.py            # 5 short demos, then 30/60/60/480-minute long-form
     python scripts/render_demo_collection.py --long-only
+    python scripts/render_demo_collection.py --long-only --only sleep
 """
 import json
 import subprocess
@@ -37,7 +38,10 @@ def main():
                             str(ROOT / "benchmarks" / "experiments" / "demos-2026-12-05.json")],
                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
         log(f"short demos: exit {r.returncode}; {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-300:]}")
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None  # e.g. --only sleep
     for mode, minutes, seed, bed in LONG:
+        if only and mode != only:
+            continue
         log(f"{mode} {minutes} min: start")
         try:
             job = f"demo-long-{mode}-{minutes}min"

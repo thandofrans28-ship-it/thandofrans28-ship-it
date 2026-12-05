@@ -48,6 +48,17 @@ def test_every_v2_voice_is_audible_tone_not_dc(name):
     assert rms(ac) > 0.5 * rms(x)  # most energy is tone, not DC (Karplus-Strong pluck carries ~12 % DC)
 
 
+@pytest.mark.parametrize("f,odd", [(55.0, False), (440.0, False), (1760.0, True)])
+def test_wavetable_saw_matches_the_direct_sine_sum(f, odd):
+    from app.core import dsp
+    ph = dsp.TWO_PI * np.cumsum(np.full(SR, f * 1.003)) / SR
+    k_lim = int(max(1, min(24, (SR / 2 - 200) // f)))
+    rng = np.random.default_rng(5)
+    direct = sum(np.sin(k * ph + rng.uniform(0, dsp.TWO_PI)) / k for k in range(1, k_lim + 1, 2 if odd else 1))
+    table = synth._saw_bank(ph, f, SR, 24, np.random.default_rng(5), odd_only=odd)
+    assert np.abs(direct - table).max() < 10 ** (-80 / 20) * np.abs(direct).max()
+
+
 def test_v2_pad_alone_is_audible_in_the_mix():
     c = theory.compose("ambient", 3, 12.0)
     c.notes = [n for n in c.notes if n.track == "pad"]

@@ -86,13 +86,23 @@ def voice(name: str, f: float, dur_s: float, vel: float, sr: int, rng, lead_cut=
 # breathing, bowed vibrato on strings, a saw/square lead with a decaying filter envelope, a warmer
 # filtered bass, plus (in render) a stereo chorus on the pad bus and a stereo echo on the melody.
 
+WAVETABLE_N = 4096
+
+
 def _saw_bank(ph: np.ndarray, f: float, sr: int, kmax: int, rng=None, odd_only=False) -> np.ndarray:
+    """Band-limited saw (or odd-harmonic square) read from a one-cycle wavetable built per note.
+    Harmonics are integers, so sin(k*(ph mod 2pi) + off) == sin(k*ph + off): the table is exact up to linear
+    interpolation (~-80 dB at 4096 points). Summing k_lim sines per sample made pads ~6x slower."""
     k_lim = int(max(1, min(kmax, (sr / 2 - 200) // max(f, 1.0))))
-    out = np.zeros(len(ph))
+    tp = np.arange(WAVETABLE_N + 1) * (dsp.TWO_PI / WAVETABLE_N)
+    table = np.zeros(WAVETABLE_N + 1)
     for k in range(1, k_lim + 1, 2 if odd_only else 1):
         off = rng.uniform(0, dsp.TWO_PI) if rng is not None else 0.0
-        out += np.sin(k * ph + off) / k
-    return out
+        table += np.sin(k * tp + off) / k
+    pos = np.mod(ph, dsp.TWO_PI) * (WAVETABLE_N / dsp.TWO_PI)
+    i = np.minimum(pos.astype(np.int64), WAVETABLE_N - 1)
+    fr = pos - i
+    return table[i] * (1.0 - fr) + table[i + 1] * fr
 
 
 def voice_v2(name: str, f: float, dur_s: float, vel: float, sr: int, rng, lead_cut=(4.0, 800.0)) -> np.ndarray:

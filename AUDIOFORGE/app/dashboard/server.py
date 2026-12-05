@@ -148,7 +148,10 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/options":
             return self._send(200, _options())
         if path == "/api/jobs":
-            return self._send(200, [{k: v for k, v in j.items()} for j in JOBS[-30:]][::-1])
+            # the cancel Event is internal state; expose only whether it was requested
+            return self._send(200, [{**{k: v for k, v in j.items() if k != "cancel"},
+                                     "cancel_requested": j["cancel"].is_set() if "cancel" in j else None}
+                                    for j in JOBS[-30:]][::-1])
         if path == "/api/releases":
             return self._send(200, _releases())
         if path.startswith("/api/releases/"):

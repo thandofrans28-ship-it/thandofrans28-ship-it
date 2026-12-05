@@ -42,3 +42,24 @@ Method note: candidate selection includes novelty against earlier releases, so r
 
 ## Open finding
 `bench-thunderstorm` (90 s) fails on every candidate under both stable-1 and stable-2: loudness lands at −26 to −34 LUFS against the −23 ±1 target, and some candidates also show abrupt rises of 10–26 dB/100 ms. The ambient profile has no limiter, so gain is capped by the −1 dBTP ceiling, and thunder peaks are far above the average level. None of the tunable settings can fix this. It needs a generator change (peak control inside the thunder layer), not a looser gate. See [[Failed Experiments]].
+
+## Session 4 (2026-12-05, evening): verification of actual rendered files
+
+**E1: render verification.** `scripts/verify_renders.py` read every demo master and MP3. The first long-form study file had silent stretches of 22.8 s (start) and 44.1 s (852 s) and 4.5 % silence overall, while its `background` gate passed. Root cause, by stem isolation: the v2 pad stem measured -23 dB, the mix -86 to -130 dB when only the pad played; a single v2 pad note was -33.7 dB but -103 dB after the 25 Hz high-pass. `voice_v2` took `np.cumsum` of a scalar, so the saw bank got a one-sample phase and broadcast a DC constant. Fixed; regression tests added. The first collection is invalid (`releases/_superseded-padbug-2026-12-05/`). The pad-bug 8 h sleep file was correctly BLOCKED by the sleep gate (7 % silence, 121 dB/100 ms rise).
+
+**E2: timbre v1 vs v2 after the fix** (`reports/experiments/timbre-v1-v2.md`; 6 styles x 3 seeds, 30 s, loudness-matched). v2 has more energy above 2 kHz on every style but by only 0.4-1.6 points; it is wider (lower mid/side), mono loss under 1 dB. Focus is dark in both (centroid ~306 Hz). Loudness-matched WAV pairs for blind listening: `benchmarks/runs/timbre-ab/`. No promotion: listening decides.
+
+**E3: game loop join.** All 6 candidates failed the unchanged 3 dB join gate at 8-10 dB (wrap onto a kick downbeat). Fix: rotate the loop to the steadiest point of bar 1 (`synth._steady_cut`). Re-rendered demo: step 0.0 dB, jump ratio 0.011, offset 0.334 s, release-ready.
+
+**E4: long-form continuity A/B** (`reports/experiments/longform-continuity-ab-study.json`; study 15 min, seeds 601 and 602).
+
+| Seed | Continuity | Join level steps (dB) | LRA (LU) | Tempos | Join abruptness (median percentile) |
+|---|---|---|---|---|---|
+| 601 | off | 1.95, 1.94, 3.4, 2.89, 1.86 | 3.66 | 84, 73, 65, 76, 77, 74 | 94.0 |
+| 601 | on | 0.96, 1.03, 0.66, 1.28 | 2.77 | 82, 81, 79, 78, 79 | 89.2 |
+| 602 | off | 3.16, 1.3, 0.97, 1.54 | 3.23 | 78, 87, 64, 83, 61 | 94.7 |
+| 602 | on | 0.58, 1.25, 0.98, 0.84, 0.89 | 2.49 | 76, 78, 75, 76, 76, 76 | 93.6 |
+
+Decision: continuity on by default (better on every measure, no regression). Not solved: joins remain among the most abrupt seconds of each file. Full-length demos agree (study 95th, work 96th, dining 96th percentile).
+
+**E5: speed.** After the pad fix, v2 pads cost ~70 `np.sin` evaluations per sample per note; the 8 h sleep render fell to ~1.6x realtime. A per-note wavetable is exact to -92 dB and 7-11x faster on the saw bank (test pinned at -80 dB). QA: the click detector's O(n*w) convolution replaced by an exact cumulative-sum mean; a true-peak skip bound was tried and reverted (bound 2.24x, too loose to help music).
