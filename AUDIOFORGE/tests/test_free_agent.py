@@ -75,7 +75,7 @@ def test_no_paid_route_is_ever_tried_when_all_free_routes_are_down(monkeypatch):
 
 @pytest.mark.parametrize("text", ["-----BEGIN RSA PRIVATE KEY-----", "key sk-abcdefghijklmnopqrstuv",
                                   "AIza" + "x" * 35, "ghp_" + "a" * 36, "password = hunter2secret",
-                                  "mail me at someone@example.com", "id 0101015009087"])
+                                  "mail me at someone@example.com", "id " + "9" * 13])  # 13 digits, built at runtime, not ID-shaped
 def test_sensitive_prompts_are_refused_before_sending(text):
     with pytest.raises(SensitiveDataError):
         fa.check_sensitive(f"review this: {text}")
