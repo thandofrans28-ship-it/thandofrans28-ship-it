@@ -1,6 +1,13 @@
 {
   "_note": "Per-content targets. 'source' says where a number comes from and whether it was read on a primary page in this project's research (see vault 01 - Research/Monetisation Compliance.md). UNVERIFIED numbers are project defaults until checked; change them here, never in code.",
   "profiles": {
+    "background": {
+      "mode": "loudness", "target_lufs": -20.0, "ceiling_dbtp": -1.0, "allow_limiter": false, "bit_depth": 24,
+      "source": "Project choice (2026-12-05) for long-form study/work/dining music: about 6 LU under Spotify's verified -14 LUFS reference so it sits behind speech and activity; no limiter (long files stream); true peak kept 1 dB under full scale. Not a platform requirement.",
+      "gates": {"lufs_tolerance": 1.5, "max_dc": 0.001, "max_silence_fraction": 0.05, "max_rise_db": 40.0,
+                "rise_hard": false, "max_clicks": 3, "clicks_hard": false, "max_lr_balance_db": 3.0,
+                "min_lr_correlation": 0.0}
+    },
     "sleep": {
       "mode": "loudness", "target_lufs": -30.0, "ceiling_dbtp": -3.0, "allow_limiter": false, "bit_depth": 24,
       "source": "Project choice: quiet, restrained level for overnight listening; no limiting so no pumping. Not a platform requirement.",

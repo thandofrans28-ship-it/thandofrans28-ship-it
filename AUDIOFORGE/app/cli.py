@@ -49,6 +49,16 @@ def cmd_produce(a):
     return 0 if m["release_ready"] else 2
 
 
+def cmd_longform(a):
+    from app.core.longform import produce_longform
+    m = produce_longform(a.mode, a.minutes, a.seed, a.timbre, mp3=not a.no_mp3,
+                         progress=lambda s: print("  ..", s, file=sys.stderr, flush=True))
+    _print({k: m[k] for k in ("job", "mode", "duration_s", "duration_exact", "status", "release_ready",
+                              "max_boundary_step_db", "realtime_factor", "peak_rss_mb", "files")}
+           | {"release_dir": str(ROOT / "releases" / m["job"])})
+    return 0 if m["release_ready"] else 2
+
+
 def cmd_qa(a):
     from app.audio.analysis import analyse
     from app.mastering.master import quality_gate
@@ -135,6 +145,13 @@ def main(argv=None):
     p.add_argument("--loop", action="store_true")
     p.add_argument("--no-video", action="store_true")
     p.set_defaults(fn=cmd_produce)
+    p = sub.add_parser("longform", help="hours of sleep/study/work/dining music, streamed to FLAC")
+    p.add_argument("--mode", choices=["sleep", "study", "work", "dining"], required=True)
+    p.add_argument("--minutes", type=float, required=True)
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--timbre", choices=["v1", "v2"], default="v2")
+    p.add_argument("--no-mp3", action="store_true")
+    p.set_defaults(fn=cmd_longform)
     p = sub.add_parser("qa", help="analyse any WAV against a mastering profile")
     p.add_argument("file")
     p.add_argument("--profile", default="ambient")

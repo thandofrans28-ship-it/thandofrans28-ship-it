@@ -78,6 +78,88 @@ def voice(name: str, f: float, dur_s: float, vel: float, sr: int, rng, lead_cut=
     raise ValueError(name)
 
 
+# ---------- timbre v2 (challenger; selected by settings music.timbre = "v2") ----------
+# Why: the 2026-12-04/05 audits showed the v1 cinematic mix had 85 % of its power below 700 Hz and
+# 3-4 % above 2 kHz. v1 pads are 14-harmonic additive tones with no filter movement; the v1 lead is
+# odd-harmonic only and lowpassed at 4f+800 Hz. v2 keeps every voice band-limited (no aliasing) and
+# cheap enough for an i5 laptop, but adds: saw-rich pads with a velocity-scaled lowpass and slow
+# breathing, bowed vibrato on strings, a saw/square lead with a decaying filter envelope, a warmer
+# filtered bass, plus (in render) a stereo chorus on the pad bus and a stereo echo on the melody.
+
+def _saw_bank(ph: np.ndarray, f: float, sr: int, kmax: int, rng=None, odd_only=False) -> np.ndarray:
+    k_lim = int(max(1, min(kmax, (sr / 2 - 200) // max(f, 1.0))))
+    out = np.zeros(len(ph))
+    for k in range(1, k_lim + 1, 2 if odd_only else 1):
+        off = rng.uniform(0, dsp.TWO_PI) if rng is not None else 0.0
+        out += np.sin(k * ph + off) / k
+    return out
+
+
+def voice_v2(name: str, f: float, dur_s: float, vel: float, sr: int, rng, lead_cut=(4.0, 800.0)) -> np.ndarray:
+    if name in ("pad", "strings"):
+        strings = name == "strings"
+        rel = 0.9 if strings else 1.4
+        n = int((dur_s + rel) * sr)
+        t = np.arange(n) / sr
+        x = np.zeros(n)
+        for d in (-0.0035, 0.0, 0.004):
+            vib = 1.0 + (0.0035 * np.sin(dsp.TWO_PI * rng.uniform(4.8, 5.6) * t + rng.uniform(0, 6.28))
+                         * np.clip((t - 0.4) / 0.6, 0, 1) if strings else 0.0)
+            ph = dsp.TWO_PI * np.cumsum(f * (1 + d) * vib) / sr
+            x += _saw_bank(ph, f, sr, 24, rng)
+        cutoff = min(f * ((6.0 + 8.0 * vel) if strings else (4.0 + 6.0 * vel)) + (1500 if strings else 1000), sr * 0.45)
+        x = signal.sosfilt(dsp.butter("lowpass", cutoff, sr, 2), x)
+        breath = 1.0 + 0.06 * np.sin(dsp.TWO_PI * rng.uniform(0.12, 0.25) * t + rng.uniform(0, 6.28))
+        env = dsp.adsr(n, sr, 0.45 if strings else 0.9, 0.6, 0.85, rel)
+        return x * env * breath * vel * (0.075 if strings else 0.07)
+    if name == "lead":
+        n = int((dur_s + 0.3) * sr)
+        t = np.arange(n) / sr
+        vib = 1 + 0.005 * np.sin(dsp.TWO_PI * 5.5 * t) * np.clip((t - 0.25) / 0.35, 0, 1)
+        ph = dsp.TWO_PI * np.cumsum(f * vib) / sr
+        x = 0.55 * _saw_bank(ph, f, sr, 30) + 0.45 * _saw_bank(ph, f, sr, 30, odd_only=True)
+        bright = signal.sosfilt(dsp.butter("lowpass", min(12 * f + 4000, sr * 0.45), sr, 2), x)
+        dark = signal.sosfilt(dsp.butter("lowpass", min(5 * f + 1500, sr * 0.45), sr, 2), x)
+        fenv = 0.5 + 0.5 * np.exp(-t / 0.18)  # filter opens on the attack, settles half-way
+        y = dark + (bright - dark) * fenv
+        y = np.tanh(1.4 * y) / np.tanh(1.4)  # gentle saturation: rounder, not harsher
+        return y * dsp.adsr(n, sr, 0.012, 0.25, 0.75, 0.25) * vel * 0.16
+    if name == "bass":
+        n = int((dur_s + 0.1) * sr)
+        t = np.arange(n) / sr
+        ph = dsp.TWO_PI * f * t
+        x = _saw_bank(ph, f, sr, 8)
+        x = signal.sosfilt(dsp.butter("lowpass", min(f * 4 + 250, sr * 0.45), sr, 2), x)
+        x = 0.5 * x + 0.6 * np.sin(ph)  # keep the fundamental solid under the saw
+        return x * dsp.adsr(n, sr, 0.006, 0.18, 0.7, 0.08) * vel * 0.27  # ~3 dB under v1: the saw adds low-mid weight
+    return voice(name, f, dur_s, vel, sr, rng, lead_cut)
+
+
+def _chorus(mono: np.ndarray, sr: int, rate=0.27, base_ms=15.0, depth_ms=3.0) -> np.ndarray:
+    """Stereo chorus: two modulated delay taps in opposite phase, mixed with the dry signal."""
+    n = len(mono)
+    idx = np.arange(n, dtype=np.float64)
+    t = idx / sr
+    out = np.empty((n, 2))
+    for c, phase in ((0, 0.0), (1, np.pi)):
+        d = (base_ms + depth_ms * np.sin(dsp.TWO_PI * rate * t + phase)) * sr / 1000.0
+        out[:, c] = 0.75 * mono + 0.45 * np.interp(idx - d, idx, mono, left=0.0)
+    return out
+
+
+def _echo(st: np.ndarray, sr: int, delay_s: float, feedback=0.35, taps=3, wet=0.22) -> np.ndarray:
+    """Stereo echo: alternating left/right repeats, each quieter by the feedback factor."""
+    out = st.copy()
+    d = int(delay_s * sr)
+    mono = st.mean(axis=1)
+    for i in range(1, taps + 1):
+        if d * i >= len(st):
+            break
+        ch = (i - 1) % 2
+        out[d * i:, ch] += wet * feedback ** (i - 1) * mono[: len(st) - d * i]
+    return out
+
+
 def drum(note: int, vel: float, sr: int, rng, lofi: bool = False) -> np.ndarray:
     if note == 36:  # kick
         n = int(0.45 * sr)
@@ -118,17 +200,34 @@ MIX = {  # track: (gain_db, pan, reverb_send)
 }
 
 
+LOOP_TAIL_S = 4.0  # reverb and release that ring past the loop end are folded back onto its start
+
+
+def _circular(fn, x: np.ndarray) -> np.ndarray:
+    """Apply a stateful filter to a loop as if it had always been playing: filter two copies, keep the second."""
+    return fn(np.concatenate([x, x]))[len(x):]
+
+
 def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi: bool = False,
-           air_db: float = 0.0, open_arrangement: bool = False) -> dict:
+           air_db: float = 0.0, open_arrangement: bool = False, timbre: str = "v1", loop: bool = False,
+           keep_stems: bool = True) -> dict:
     """Render to per-track stereo stems and a stereo mix. Returns {'mix': arr, 'stems': {..}}.
     air_db: high-shelf gain at 4 kHz on the mix (0 = off; reproduces stable output exactly).
     open_arrangement: lead lowpass 8*f0+3000 Hz instead of 4*f0+800 Hz, reverb damping 8.5 kHz
-    instead of 4.5 kHz (off = stable output)."""
+    instead of 4.5 kHz (off = stable output).
+    timbre: "v1" (stable) or "v2" (challenger voices + pad chorus + melody echo).
+    loop: seamless loop exactly c.seconds long: tails past the end are added onto the start, filters
+    run circularly, and there are no fades."""
+    if timbre not in ("v1", "v2"):
+        raise ValueError(f"timbre must be 'v1' or 'v2', got {timbre!r}")
+    vfn = voice_v2 if timbre == "v2" else voice
     lead_cut = (8.0, 3000.0) if open_arrangement else (4.0, 800.0)
     damping = 8500 if open_arrangement else 4500
     rng = np.random.default_rng([seed, 4099])
     spb = 60.0 / c.tempo
-    total = int((c.seconds + 3.0) * sr)
+    loop_len = int(round(c.seconds * sr))
+    tail = int(LOOP_TAIL_S * sr)
+    total = loop_len + tail if loop else int((c.seconds + 3.0) * sr)
     stems = {}
     pans = {}
     for n in c.notes:
@@ -142,7 +241,7 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
         if n.track == "drums":
             buf = drum(n.pitch, n.vel, sr, rng, lofi)
         else:
-            buf = voice(c.roles.get(n.track, "pluck"), dsp.midi_to_hz(n.pitch), n.dur * spb, n.vel, sr, rng, lead_cut)
+            buf = vfn(c.roles.get(n.track, "pluck"), dsp.midi_to_hz(n.pitch), n.dur * spb, n.vel, sr, rng, lead_cut)
         e = min(total, s0 + len(buf))
         stems[n.track][s0:e] += buf[: e - s0]
     out = {}
@@ -151,21 +250,36 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
     for name, mono in stems.items():
         g, pan, rv = MIX.get(name, (-6.0, 0.0, 0.5))
         pans[name] = pan
-        st = dsp.pan_stereo(mono * dsp.db_to_amp(g), pan)
-        out[name] = st
+        if timbre == "v2" and name == "pad":
+            st = _chorus(mono * dsp.db_to_amp(g), sr)  # width from modulation, not hard panning
+        else:
+            st = dsp.pan_stereo(mono * dsp.db_to_amp(g), pan)
+        if timbre == "v2" and name == "melody":
+            st = _echo(st, sr, 0.75 * spb)  # dotted-eighth repeats, alternating sides
+        if keep_stems:  # long-form rendering skips stems: 5 stereo float64 tracks of 6 min is ~1.3 GB
+            out[name] = st
         mix += st
         send += st * rv
     if reverb_amount > 0:
         wet = dsp.reverb(send, sr, rng, seconds=2.2 + 2 * reverb_amount, wet=1.0, damping=damping)
         mix += wet * reverb_amount
+    if loop:  # wrap everything that rings past the loop end back onto its start
+        mix[:tail] += mix[loop_len:loop_len + tail]
+        mix = mix[:loop_len]
+        for k in out:
+            out[k][:tail] += out[k][loop_len:loop_len + tail]
+            out[k] = out[k][:loop_len]
+    apply = (lambda fn, x: _circular(fn, x)) if loop else (lambda fn, x: fn(x))
     if lofi:  # gentle tape-ish colour: low-pass + soft saturation + faint noise bed
-        mix = signal.sosfilt(dsp.butter("lowpass", 9000, sr, 2), mix, axis=0)
+        mix = apply(lambda x: signal.sosfilt(dsp.butter("lowpass", 9000, sr, 2), x, axis=0), mix)
         mix = np.tanh(mix * 1.3) / 1.3 + dsp.PinkSource(rng)(len(mix)) * 0.0015
     if air_db:
         from app.audio.analysis import _biquad_highshelf
         b, a = _biquad_highshelf(sr, 4000.0, air_db)
-        mix = signal.lfilter(b, a, mix, axis=0)
-    mix = signal.sosfilt(dsp.butter("highpass", 25, sr, 2), mix, axis=0)
-    trim =int((c.seconds + 2.5) * sr)
+        mix = apply(lambda x: signal.lfilter(b, a, x, axis=0), mix)
+    mix = apply(lambda x: signal.sosfilt(dsp.butter("highpass", 25, sr, 2), x, axis=0), mix)
+    if loop:
+        return {"mix": mix, "stems": out}
+    trim = int((c.seconds + 2.5) * sr)
     mix = dsp.fade(mix[:trim], sr, 0.01, 2.0)
     return {"mix": mix, "stems": {k: v[:trim] for k, v in out.items()}}

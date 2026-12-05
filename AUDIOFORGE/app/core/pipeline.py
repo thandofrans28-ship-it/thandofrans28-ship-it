@@ -158,11 +158,12 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
 def _render_candidate(p, seed, path, settings):
     sr = p["sample_rate"]
     if p["engine"] == "music":
-        comp = theory.compose(p["style"], seed, p["duration"])
+        comp = theory.compose(p["style"], seed, p["duration"], loop=p["loop"])
         pr = theory.PRESETS[p["style"]]
         r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False),
                          air_db=settings["music"].get("air_db", 0.0),
-                         open_arrangement=settings["music"].get("open_arrangement", False))
+                         open_arrangement=settings["music"].get("open_arrangement", False),
+                         timbre=settings["music"].get("timbre", "v1"), loop=p["loop"])
         write_wav(path, r["mix"], sr, 32)
         return {"composition": comp, "stems": r["stems"], "settings": {
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),
@@ -344,8 +345,8 @@ def _produce_game(p, job, work, rel, settings, prof, say):
 
 def _fades(p, settings, raw=False):
     """Fade lengths (clamped to a quarter of the duration each). raw=True gives render kwargs."""
-    if p["engine"] == "music":
-        return {"ignore_head_s": 0.0, "ignore_tail_s": 2.5}  # synth.render fades the last 2 s
+    if p["engine"] == "music":  # synth.render fades the last 2 s, except in loop mode (no fades)
+        return {} if p["loop"] else {"ignore_head_s": 0.0, "ignore_tail_s": 2.5}
     a = settings["ambient"]
     cap = p["duration"] / 4
     fi, fo = min(a["fade_in_s"], cap), min(a["fade_out_s"], cap)
