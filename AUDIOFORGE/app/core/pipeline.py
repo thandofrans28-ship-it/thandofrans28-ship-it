@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,8 +52,14 @@ def _save_index(idx: dict, path: Path = INDEX):
     dump_json(path, idx)
 
 
+JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
 def plan(brief: dict) -> dict:
     """Creative plan: resolve the brief into concrete engine settings. Raises on bad input."""
+    jid = brief.get("id")
+    if jid is not None and not JOB_ID.fullmatch(str(jid)):
+        raise ValueError("brief.id may only use letters, digits, '-' and '_' (max 64)")  # becomes a folder name
     engine = brief.get("engine")
     if engine not in ENGINE_DIR:
         raise ValueError(f"brief.engine must be one of {sorted(ENGINE_DIR)}")
@@ -152,7 +159,8 @@ def _render_candidate(p, seed, path, settings):
     if p["engine"] == "music":
         comp = theory.compose(p["style"], seed, p["duration"])
         pr = theory.PRESETS[p["style"]]
-        r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False))
+        r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False),
+                         air_db=settings["music"].get("air_db", 0.0))
         write_wav(path, r["mix"], sr, 32)
         return {"composition": comp, "stems": r["stems"], "settings": {
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),

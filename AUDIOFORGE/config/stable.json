@@ -12,7 +12,8 @@
     "thunder_peak_cap": 1.0
   },
   "music": {
-    "reverb_scale": 1.0
+    "reverb_scale": 1.0,
+    "air_db": 0.0
   },
   "video": {
     "full_render_max_s": 600,

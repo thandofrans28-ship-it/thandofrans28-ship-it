@@ -118,8 +118,10 @@ MIX = {  # track: (gain_db, pan, reverb_send)
 }
 
 
-def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi: bool = False) -> dict:
-    """Render to per-track stereo stems and a stereo mix. Returns {'mix': arr, 'stems': {..}}."""
+def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi: bool = False,
+           air_db: float = 0.0) -> dict:
+    """Render to per-track stereo stems and a stereo mix. Returns {'mix': arr, 'stems': {..}}.
+    air_db: high-shelf gain at 4 kHz on the mix (0 = off; reproduces stable output exactly)."""
     rng = np.random.default_rng([seed, 4099])
     spb = 60.0 / c.tempo
     total = int((c.seconds + 3.0) * sr)
@@ -155,7 +157,11 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
     if lofi:  # gentle tape-ish colour: low-pass + soft saturation + faint noise bed
         mix = signal.sosfilt(dsp.butter("lowpass", 9000, sr, 2), mix, axis=0)
         mix = np.tanh(mix * 1.3) / 1.3 + dsp.PinkSource(rng)(len(mix)) * 0.0015
+    if air_db:
+        from app.audio.analysis import _biquad_highshelf
+        b, a = _biquad_highshelf(sr, 4000.0, air_db)
+        mix = signal.lfilter(b, a, mix, axis=0)
     mix = signal.sosfilt(dsp.butter("highpass", 25, sr, 2), mix, axis=0)
-    trim = int((c.seconds + 2.5) * sr)
+    trim =int((c.seconds + 2.5) * sr)
     mix = dsp.fade(mix[:trim], sr, 0.01, 2.0)
     return {"mix": mix, "stems": {k: v[:trim] for k, v in out.items()}}

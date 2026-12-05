@@ -62,6 +62,16 @@ def test_improvement_history_writes_utf8_on_any_locale(tmp_path, monkeypatch):
     assert "→" in (tmp_path / "h.md").read_bytes().decode("utf-8")
 
 
+def test_music_air_shelf_is_off_by_default_and_brightens_when_set():
+    from app.composers import synth, theory
+    comp = theory.compose("cinematic", 101, 10.0)
+    base = synth.render(comp, SR, 101, 0.3)["mix"]
+    assert np.array_equal(base, synth.render(comp, SR, 101, 0.3, air_db=0.0)["mix"])
+    hi = lambda x: sum(v for k, v in audio_audit.spectral(x, SR)["band_energy_pct"].items()
+                       if k in ("2000-6000Hz", "6000-22050Hz"))
+    assert hi(synth.render(comp, SR, 101, 0.3, air_db=6.0)["mix"]) > 1.5 * hi(base)
+
+
 def _render_underwater(extra, seconds=12):
     spec = [{"type": "underwater", "gain_db": -6, "density": 0.4, **extra}]
     layers = ambient.build_layers(spec, SR, 102)

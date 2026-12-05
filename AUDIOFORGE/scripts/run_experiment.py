@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.audio.audio_audit import audit  # noqa: E402
 from app.core.io import ROOT  # noqa: E402
-from app.core.pipeline import produce  # noqa: E402
+from app.core.pipeline import load_settings, produce  # noqa: E402
 
 KEEP = ("integrated_lufs", "true_peak_dbtp", "max_rise_db_per_100ms", "click_events", "lr_correlation",
         "mono_folddown_loss_db", "spectral_centroid_hz", "rolloff85_hz", "band_energy_pct", "repetition")
@@ -24,7 +24,11 @@ def main(path: str) -> int:
     results = []
     for b in json.loads(exp.read_text(encoding="utf-8"))["briefs"]:
         t = time.time()
-        m = produce(b)
+        settings = load_settings()  # stable settings, plus any per-brief override such as {"music.air_db": 3}
+        for key, value in b.pop("settings_override", {}).items():
+            section, name = key.split(".")
+            settings[section][name] = value
+        m = produce(b, settings=settings)
         row = {"id": b["id"], "job": m["job"], "status": m["status"], "release_ready": m["release_ready"],
                "selected_seed": m.get("selected_seed"), "elapsed_s": round(time.time() - t, 1)}
         wav = next((ROOT / "releases" / m["job"]).glob("*.wav"), None)

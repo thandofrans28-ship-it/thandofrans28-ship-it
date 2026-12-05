@@ -89,12 +89,35 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _trusted(self, post: bool) -> bool:
+        """Block other web pages from driving the dashboard. Host must be our own loopback name
+        (stops DNS rebinding); a POST must come from our own page and be JSON (a cross-site
+        form cannot send JSON without a CORS preflight, which this server never answers)."""
+        port = self.server.server_address[1]
+        ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if self.headers.get("Host") not in ours:
+            return False
+        if post:
+            origin = self.headers.get("Origin")
+            if origin is not None and origin.split("//", 1)[-1] not in ours:
+                return False
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return False
+        return True
+
+    def _job_segment(self, path: str):
+        seg = unquote(path.split("/")[3]) if len(path.split("/")) > 3 else ""
+        from app.core.pipeline import JOB_ID
+        return seg if JOB_ID.fullmatch(seg) else None
+
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
     def do_GET(self):  # noqa: N802
         path = urlparse(self.path).path
+        if not self._trusted(post=False):
+            return self._send(403, {"error": "forbidden"})
         if path == "/":
             return self._send(200, HTML.read_bytes(), CT[".html"])
         if path == "/api/options":
@@ -104,7 +127,10 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/releases":
             return self._send(200, _releases())
         if path.startswith("/api/releases/"):
-            p = ROOT / "releases" / unquote(path.split("/")[3]) / "manifest.json"
+            seg = self._job_segment(path)
+            if seg is None:
+                return self._send(404, {"error": "not found"})
+            p = ROOT / "releases" / seg / "manifest.json"
             return self._send(200, json.loads(p.read_text(encoding="utf-8"))) if p.exists() else self._send(404, {"error": "not found"})
         if path == "/api/status":
             from app.integrations.status import report
@@ -120,6 +146,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         path = urlparse(self.path).path
+        if not self._trusted(post=True):
+            return self._send(403, {"error": "forbidden"})
         try:
             body = self._body()
         except json.JSONDecodeError:
@@ -144,8 +172,11 @@ class H(BaseHTTPRequestHandler):
         if path.startswith("/api/releases/") and path.endswith(("/approve", "/reject")):
             from app.cli import _set_approval
             parts = path.split("/")
+            seg = self._job_segment(path)
+            if seg is None or len(parts) != 5:
+                return self._send(404, {"error": "not found"})
             try:
-                return self._send(200, _set_approval(unquote(parts[3]), parts[4] == "approve", body.get("reason")))
+                return self._send(200, _set_approval(seg, parts[4] == "approve", body.get("reason")))
             except SystemExit as e:
                 return self._send(409, {"error": str(e)})
             except FileNotFoundError:
@@ -191,6 +222,7 @@ def stop() -> dict:
     port = int(PORTFILE.read_text(encoding="utf-8")) if PORTFILE.exists() else 8765
     try:
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/stop", data=b"{}",
+                                                      headers={"Content-Type": "application/json"},
                                                       method="POST"), timeout=3)
         for _ in range(30):
             if not PIDFILE.exists():

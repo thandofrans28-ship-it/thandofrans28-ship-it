@@ -323,8 +323,11 @@ def test_png_writer(tmp_path):
 
 
 # ---------- dashboard ----------
-def test_dashboard_endpoints_and_stop():
+def test_dashboard_endpoints_and_stop(tmp_path, monkeypatch):
     from app.dashboard import server
+    # own pid/port files: never overwrite those of a dashboard the user is running
+    monkeypatch.setattr(server, "PIDFILE", tmp_path / "dashboard.pid")
+    monkeypatch.setattr(server, "PORTFILE", tmp_path / "dashboard.port")
     port = 8799
     t = threading.Thread(target=server.serve, args=(port,), daemon=True)
     t.start()
@@ -334,14 +337,26 @@ def test_dashboard_endpoints_and_stop():
             break
         except OSError:
             time.sleep(0.1)
-    get = lambda u: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{u}", timeout=5).read())
+    get = lambda u: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{u}", timeout=60).read())  # /api/status runs ffmpeg -version: slow on a loaded laptop
     assert "ambient" in get("/api/options")["engines"]
     assert get("/api/status")["cost"]["additional_spend"] == "R0"
     assert b"AUDIOFORGE" in urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read()
-    bad = urllib.request.Request(f"http://127.0.0.1:{port}/api/jobs", data=b'{"engine":"nope"}', method="POST")
+    js = {"Content-Type": "application/json"}
+    post = lambda u, body, h: urllib.request.Request(f"http://127.0.0.1:{port}{u}", data=body, headers=h, method="POST")
     with pytest.raises(urllib.error.HTTPError) as e:
-        urllib.request.urlopen(bad, timeout=5)
+        urllib.request.urlopen(post("/api/jobs", b'{"engine":"nope"}', js), timeout=5)
     assert e.value.code == 400
+    # cross-site requests are refused: wrong content type, foreign Origin, DNS-rebinding Host
+    for h in ({"Content-Type": "text/plain"}, {**js, "Origin": "http://evil.example"}, {**js, "Host": "evil.example"}):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient"}', h), timeout=5)
+        assert e.value.code == 403
+    with pytest.raises(urllib.error.HTTPError) as e:  # a job id cannot become a path outside releases/
+        urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient","id":"../../x"}', js), timeout=5)
+    assert e.value.code == 400
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(post("/api/releases/..%2Fconfig/approve", b"{}", js), timeout=5)
+    assert e.value.code == 404
     with pytest.raises(urllib.error.HTTPError):  # path traversal refused
         urllib.request.urlopen(f"http://127.0.0.1:{port}/files/..%2Fconfig%2Fstable.json", timeout=5)
     assert server.stop()["stopped"]
