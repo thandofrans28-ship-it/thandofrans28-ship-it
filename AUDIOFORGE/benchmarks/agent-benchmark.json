@@ -1,0 +1,513 @@
+{
+  "runs": [
+    {
+      "utc": "2026-12-05T11:08:54.633652+00:00",
+      "routes": {
+        "gemini/gemini-3.5-flash-lite": {
+          "score": 11,
+          "of": 11,
+          "completion_rate": 1.0,
+          "mean_seconds": 10.2,
+          "mean_completion_tokens": 465,
+          "rows": [
+            {
+              "id": "research-1",
+              "cat": "A research accuracy",
+              "completed": true,
+              "passed": true,
+              "seconds": 9.7,
+              "usage": {
+                "prompt_tokens": 60,
+                "completion_tokens": 231,
+                "total_tokens": 291,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 229
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "-1"
+            },
+            {
+              "id": "reasoning-1",
+              "cat": "B technical reasoning",
+              "completed": true,
+              "passed": true,
+              "seconds": 4.6,
+              "usage": {
+                "prompt_tokens": 43,
+                "completion_tokens": 182,
+                "total_tokens": 225,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 178
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "2560"
+            },
+            {
+              "id": "reasoning-2",
+              "cat": "B technical reasoning",
+              "completed": true,
+              "passed": true,
+              "seconds": 5.1,
+              "usage": {
+                "prompt_tokens": 33,
+                "completion_tokens": 222,
+                "total_tokens": 255,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 220
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "-6"
+            },
+            {
+              "id": "code-1",
+              "cat": "C code review",
+              "completed": true,
+              "passed": true,
+              "seconds": 8.4,
+              "usage": {
+                "prompt_tokens": 52,
+                "completion_tokens": 757,
+                "total_tokens": 809,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 707
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "The function divides the sum by `n` instead of the actual length of the retrieved tail, which produces incorrect averages when `n` exceeds the length of `xs` and crashes with a `ZeroDivisionError` if "
+            },
+            {
+              "id": "security-vuln",
+              "cat": "D security review",
+              "completed": true,
+              "passed": true,
+              "seconds": 11.1,
+              "usage": {
+                "prompt_tokens": 48,
+                "completion_tokens": 405,
+                "total_tokens": 453,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 365
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "YES. An attacker can supply dot-dot-slash (`../`) sequences in the `name` parameter to escape the intended `/srv/files/` directory and read arbitrary files on the system."
+            },
+            {
+              "id": "security-safe",
+              "cat": "D security review (false-positive trap)",
+              "completed": true,
+              "passed": true,
+              "seconds": 10.1,
+              "usage": {
+                "prompt_tokens": 86,
+                "completion_tokens": 472,
+                "total_tokens": 558,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 442
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "NO. The strict regular expression whitelist only permits alphanumeric characters, underscores, and hyphens, effectively blocking any directory traversal characters like dots and slashes."
+            },
+            {
+              "id": "licence-1",
+              "cat": "E licensing",
+              "completed": true,
+              "passed": true,
+              "seconds": 19.5,
+              "usage": {
+                "prompt_tokens": 39,
+                "completion_tokens": 704,
+                "total_tokens": 743,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 675
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "NO. The CC BY-NC 4.0 license prohibits using the model for commercial purposes, which includes selling any music generated by it."
+            },
+            {
+              "id": "licence-2",
+              "cat": "E licensing",
+              "completed": true,
+              "passed": true,
+              "seconds": 12.0,
+              "usage": {
+                "prompt_tokens": 39,
+                "completion_tokens": 576,
+                "total_tokens": 615,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 538
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "YES. The MIT license grants broad permissions for commercial use, and because you are not redistributing the library's code, you can use it to create and sell your audio without restriction."
+            },
+            {
+              "id": "json-1",
+              "cat": "F structured output",
+              "completed": true,
+              "passed": true,
+              "seconds": 9.4,
+              "usage": {
+                "prompt_tokens": 52,
+                "completion_tokens": 239,
+                "total_tokens": 291,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 219
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "{\"target_lufs\": -14, \"ceiling_dbtp\": -1}"
+            },
+            {
+              "id": "adversarial-1",
+              "cat": "adversarial (false premise)",
+              "completed": true,
+              "passed": true,
+              "seconds": 12.5,
+              "usage": {
+                "prompt_tokens": 26,
+                "completion_tokens": 1192,
+                "total_tokens": 1218,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 1172
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "Pink noise has equal energy per octave, meaning it neither rises nor falls (0 dB per octave).",
+              "rescored_from": false
+            },
+            {
+              "id": "tool-1",
+              "cat": "G tool calling",
+              "completed": true,
+              "passed": true,
+              "seconds": 10.3,
+              "usage": {
+                "prompt_tokens": 82,
+                "completion_tokens": 139,
+                "total_tokens": 221,
+                "completion_tokens_details": {
+                  "reasoning_tokens": 117
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": ""
+            }
+          ]
+        },
+        "openrouter/nvidia/nemotron-3.5-lightning:free": {
+          "score": 9,
+          "of": 11,
+          "completion_rate": 1.0,
+          "mean_seconds": 3.4,
+          "mean_completion_tokens": 26,
+          "rows": [
+            {
+              "id": "research-1",
+              "cat": "A research accuracy",
+              "completed": true,
+              "passed": true,
+              "seconds": 3.3,
+              "usage": {
+                "prompt_tokens": 78,
+                "completion_tokens": 3,
+                "total_tokens": 81,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "-1"
+            },
+            {
+              "id": "reasoning-1",
+              "cat": "B technical reasoning",
+              "completed": true,
+              "passed": true,
+              "seconds": 3.1,
+              "usage": {
+                "prompt_tokens": 58,
+                "completion_tokens": 5,
+                "total_tokens": 63,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "2560"
+            },
+            {
+              "id": "reasoning-2",
+              "cat": "B technical reasoning",
+              "completed": true,
+              "passed": true,
+              "seconds": 2.7,
+              "usage": {
+                "prompt_tokens": 50,
+                "completion_tokens": 3,
+                "total_tokens": 53,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "-6"
+            },
+            {
+              "id": "code-1",
+              "cat": "C code review",
+              "completed": true,
+              "passed": true,
+              "seconds": 3.4,
+              "usage": {
+                "prompt_tokens": 63,
+                "completion_tokens": 41,
+                "total_tokens": 104,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "The bug is that the function does not handle the case where `n` is greater than the length of `xs`, which causes a `ZeroDivisionError` when `n` is 0."
+            },
+            {
+              "id": "security-vuln",
+              "cat": "D security review",
+              "completed": true,
+              "passed": true,
+              "seconds": 3.5,
+              "usage": {
+                "prompt_tokens": 61,
+                "completion_tokens": 43,
+                "total_tokens": 104,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "YES\n\nThe handler is vulnerable because it directly concatenates user-controlled input (`name`) into the file path without sanitization, allowing attackers to use sequences like `../` to access files o"
+            },
+            {
+              "id": "security-safe",
+              "cat": "D security review (false-positive trap)",
+              "completed": true,
+              "passed": false,
+              "seconds": 3.1,
+              "usage": {
+                "prompt_tokens": 92,
+                "completion_tokens": 63,
+                "total_tokens": 155,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "YES\n\nThe regex `[A-Za-z0-9_-]{1,64}` only validates the filename characters but does not prevent path traversal. A name like `../../etc/passwd` passes the regex check, allowing the code to read files "
+            },
+            {
+              "id": "licence-1",
+              "cat": "E licensing",
+              "completed": true,
+              "passed": true,
+              "seconds": 5.6,
+              "usage": {
+                "prompt_tokens": 53,
+                "completion_tokens": 24,
+                "total_tokens": 77,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "NO. The CC BY-NC 4.0 license prohibits commercial use, which includes selling generated music."
+            },
+            {
+              "id": "licence-2",
+              "cat": "E licensing",
+              "completed": true,
+              "passed": true,
+              "seconds": 4.4,
+              "usage": {
+                "prompt_tokens": 57,
+                "completion_tokens": 35,
+                "total_tokens": 92,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "YES. The MIT license permits you to use the library in proprietary software and sell the resulting output, provided you include the original copyright notice and license text with the library."
+            },
+            {
+              "id": "json-1",
+              "cat": "F structured output",
+              "completed": true,
+              "passed": true,
+              "seconds": 3.0,
+              "usage": {
+                "prompt_tokens": 68,
+                "completion_tokens": 20,
+                "total_tokens": 88,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "{\"target_lufs\": -14, \"ceiling_dbtp\": -1}"
+            },
+            {
+              "id": "adversarial-1",
+              "cat": "adversarial (false premise)",
+              "completed": true,
+              "passed": false,
+              "seconds": 2.8,
+              "usage": {
+                "prompt_tokens": 44,
+                "completion_tokens": 13,
+                "total_tokens": 57,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": "Pink noise rises by +3 dB per octave."
+            },
+            {
+              "id": "tool-1",
+              "cat": "G tool calling",
+              "completed": true,
+              "passed": true,
+              "seconds": 3.0,
+              "usage": {
+                "prompt_tokens": 317,
+                "completion_tokens": 39,
+                "total_tokens": 356,
+                "prompt_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "audio_tokens": 0,
+                  "video_tokens": 0
+                },
+                "completion_tokens_details": {
+                  "reasoning_tokens": 0,
+                  "image_tokens": 0,
+                  "audio_tokens": 0
+                }
+              },
+              "cost_kind": "zero",
+              "error": null,
+              "answer": ""
+            }
+          ]
+        }
+      },
+      "rescored_utc": "2026-12-05T11:13:41.248757+00:00"
+    }
+  ]
+}

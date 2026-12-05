@@ -26,6 +26,18 @@ Rollback for #4: copy `config/history/stable-1.json` to `config/stable.json`.
 
 **M1: music air shelf** (`benchmarks/experiments/music-air.json`, results in `reports/experiments/music-air.json`, 2026-12-05). Problem: the cinematic demo has 85 % of its power below 700 Hz. Change: `music.air_db`, a 4 kHz high shelf on the mix. Clean pair at seed 101001: power above 2 kHz 3.75 % → 5.91 %, centroid 432 → 524 Hz, LUFS −14.0 and TP −1.3 unchanged, gates pass. (+3 dB selected seed 101002, so it isn't comparable.) **Not promoted**: the lift is modest and timbre is a listening call. Root causes left in the arrangement: the `lead` voice is lowpassed at 4f+800 Hz and the reverb is damped at 4.5 kHz. Listen: `releases/exp-music-air0` vs `releases/exp-music-air6`.
 
+**M2: open arrangement** (`benchmarks/experiments/music-open.json`, 2026-12-05). The root cause was named independently by the main session and the Gemini free agent: the lead is lowpassed at 4f+800 Hz and the reverb damped at 4.5 kHz. `music.open_arrangement` opens these to 8f+3000 Hz and 8.5 kHz. Clean pair at seed 101002 (both at air +3): power above 2 kHz 3.72 → 4.20 %, centroid 471 → 489 Hz, L/R correlation 0.735 → 0.833 (narrower), mono loss 0.62 → 0.38 dB; LUFS, true peak, clicks and gates unchanged. **Not promoted**: the change is small, it narrows the stereo image, and better sound needs ears. Strongest measured brightening so far is still air +6 dB (5.91 %). Listen: `releases/exp-music-open`, `exp-music-open-air3`, `exp-music-air6`.
+
+**Improve batch 2026-12-05** (`improve --cycles 3`; one process, cycles run one after another, so no concurrent promotion is possible). Base stable-3, scoring v2, same benchmark and held-out briefs. Each cycle changes one tunable, renders the 5 benchmark briefs and compares against the cached stable-3 baseline:
+
+| Cycle | Hypothesis | Change | Score gain | Decision |
+|---|---|---|---|---|
+| 1 | A looser thunder cap keeps more drama without failing gates | `thunder_peak_cap` 1.0 → 2.0 | +0.110 | rejected (< 0.5) |
+| 2 | A longer loop crossfade smooths the join | `loop_crossfade_s` 4 → 6 | +0.001 | rejected |
+| 3 | A slower fade-in reduces the opening rise | `fade_in_s` 3 → 5 | +0.058 | rejected |
+
+Files changed by the loop: `benchmarks/benchmark-results.json`, `reports/improvement-history.md`, the [[Improvement Log]]. `config/stable.json` was untouched: no promotion. Total 1451 s. Every tunable in the policy has now been tried; the next gains need new generator code, not parameter tweaks.
+
 Method note: candidate selection includes novelty against earlier releases, so re-running a brief can pick a different seed. Compare variants only where the selected seed matches.
 
 ## Open finding

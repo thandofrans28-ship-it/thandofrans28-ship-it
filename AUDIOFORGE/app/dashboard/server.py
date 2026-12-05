@@ -94,14 +94,12 @@ class H(BaseHTTPRequestHandler):
         (stops DNS rebinding); a POST must come from our own page and be JSON (a cross-site
         form cannot send JSON without a CORS preflight, which this server never answers)."""
         port = self.server.server_address[1]
-        ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
-        if self.headers.get("Host") not in ours:
+        if not host_allowed(self.headers.get("Host"), port):
             return False
         if post:
-            origin = self.headers.get("Origin")
-            if origin is not None and origin.split("//", 1)[-1] not in ours:
+            if not origin_allowed(self.headers.get("Origin"), port):
                 return False
-            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            if not json_content_type(self.headers.get("Content-Type")):
                 return False
         return True
 
@@ -188,6 +186,27 @@ class H(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+BIND = "127.0.0.1"  # IPv4 loopback only: ::1 and every non-loopback interface cannot connect at all
+
+
+def host_allowed(host: str | None, port: int) -> bool:
+    """Host header must name this server by its loopback address or 'localhost' (blocks DNS rebinding)."""
+    return host in (f"{BIND}:{port}", f"localhost:{port}")
+
+
+def origin_allowed(origin: str | None, port: int) -> bool:
+    """Exact origin match, scheme included. A missing Origin is allowed on purpose: the CLI `stop` and
+    scripts send none, and the JSON-only rule already blocks form-based CSRF from browsers, which
+    always send Origin on cross-site POSTs. 'null' (sandboxed or file:// pages) is refused."""
+    if origin is None:
+        return True
+    return origin in (f"http://{BIND}:{port}", f"http://localhost:{port}")
+
+
+def json_content_type(value: str | None) -> bool:
+    return (value or "").split(";", 1)[0].strip().lower() == "application/json"
+
+
 SERVER: ThreadingHTTPServer | None = None
 
 
@@ -200,7 +219,7 @@ def _shutdown():
 
 def serve(port: int = 8765):
     global SERVER
-    SERVER = ThreadingHTTPServer(("127.0.0.1", port), H)
+    SERVER = ThreadingHTTPServer((BIND, port), H)
     PIDFILE.parent.mkdir(parents=True, exist_ok=True)
     PIDFILE.write_text(str(os.getpid()))
     PORTFILE.write_text(str(port))

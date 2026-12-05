@@ -238,6 +238,61 @@
       "mean_score": 109.501,
       "mean_candidates": 2.0,
       "total_seconds": 132.87
+    },
+    "stable-3:briefs:scoring-v2": {
+      "label": "stable-3-briefs",
+      "folder": "briefs",
+      "rows": [
+        {
+          "id": "bench-music-chill",
+          "passed": true,
+          "score": 109.18,
+          "candidates_rendered": 2,
+          "seconds": 58.33,
+          "lufs": -14.16,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-ocean-loop",
+          "passed": true,
+          "score": 110.0,
+          "candidates_rendered": 2,
+          "seconds": 46.67,
+          "lufs": -23.0,
+          "loop_jump": 0.577
+        },
+        {
+          "id": "bench-rain-night",
+          "passed": true,
+          "score": 109.007,
+          "candidates_rendered": 2,
+          "seconds": 63.75,
+          "lufs": -23.0,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-sleep-rain",
+          "passed": true,
+          "score": 109.98,
+          "candidates_rendered": 2,
+          "seconds": 42.43,
+          "lufs": -30.0,
+          "loop_jump": null
+        },
+        {
+          "id": "bench-thunderstorm",
+          "passed": true,
+          "score": 101.502,
+          "candidates_rendered": 2,
+          "seconds": 265.54,
+          "lufs": -23.0,
+          "loop_jump": null
+        }
+      ],
+      "pass_rate": 1.0,
+      "mean_score": 107.934,
+      "mean_candidates": 2.0,
+      "total_seconds": 476.72
     }
   },
   "experiments": [
@@ -424,6 +479,186 @@
       "free_agent_suggestions": "none: no verified free agent route available",
       "new_stable_version": "stable-3",
       "rollback": "copy config/history/stable-2.json to config/stable.json"
+    },
+    {
+      "utc": "2026-12-05T10:56:19.555390+00:00",
+      "stable_version": "stable-3",
+      "scoring_version": 2,
+      "key": "ambient.thunder_peak_cap",
+      "value": 2.0,
+      "previous": 1.0,
+      "decision": "rejected",
+      "reason": "score gain +0.110 below threshold 0.5",
+      "benchmark": {
+        "stable": {
+          "pass_rate": 1.0,
+          "mean_score": 107.934,
+          "mean_candidates": 2.0,
+          "total_seconds": 476.72
+        },
+        "experimental": {
+          "pass_rate": 1.0,
+          "mean_score": 108.044,
+          "mean_candidates": 2.0,
+          "total_seconds": 502.89
+        }
+      },
+      "heldout": null,
+      "free_agent_suggestions": [
+        {
+          "route": "gemini/gemini-3.5-flash-lite",
+          "provider": "gemini",
+          "served_model": "gemini-3.5-flash-lite",
+          "verified_free": true,
+          "verified_utc": "2026-12-05",
+          "evidence": "Thando confirmed in chat 2026-12-05 that no billing account is linked to the Gemini key's Google Cloud project, so the AI Studio free tier cannot charge (billing is opt-in). Test request 2026-12-05: provider=gemini, strategy=single, x-omniroute-response-cost=0.0000000000, 7.6 s. gemini-2.5-flash/-lite return 404 (retired for new users); Google names gemini-3.5-flash-lite as the replacement",
+          "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'gemini' and model 'gemini-3.5-flash-lite' at cost 0, else PaidRouteError",
+          "limits": "Google AI Studio free-tier rate limits; 429 at limit",
+          "notes": "Free-tier prompts may be used by Google to improve its products: send project code and public facts only, never personal data, exam or application material (CLAUDE.md OmniRoute rule)",
+          "roles": [
+            "architecture review",
+            "QA review",
+            "research summary",
+            "licensing check",
+            "DSP suggestions"
+          ]
+        },
+        {
+          "route": "openrouter/nvidia/nemotron-3.5-lightning:free",
+          "provider": "openrouter",
+          "served_model": "nvidia/nemotron-3.5-lightning:free",
+          "verified_free": true,
+          "verified_utc": "2026-12-05",
+          "evidence": "OpenRouter live models API prices it at $0 per token; test request 2026-12-05 served by provider=openrouter with strategy=single (no fallback), x-omniroute-response-cost=0.0000000000; OmniRoute ledger shows 259 OpenRouter requests at $0.00 all-time",
+          "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'openrouter' and the ':free' model above at cost 0, else PaidRouteError",
+          "limits": "20 req/min, 50 req/day per OpenRouter free tier; 429 at limit (fails closed, observed 2026-12-05 on gemma-4-31b-it:free)",
+          "notes": "needs reasoning disabled or it returns empty text. Low accuracy (0 of 5 security claims valid): second opinions only",
+          "roles": [
+            "brainstorming",
+            "second opinion"
+          ]
+        }
+      ]
+    },
+    {
+      "utc": "2026-12-05T11:00:40.529779+00:00",
+      "stable_version": "stable-3",
+      "scoring_version": 2,
+      "key": "ambient.loop_crossfade_s",
+      "value": 6.0,
+      "previous": 4.0,
+      "decision": "rejected",
+      "reason": "score gain +0.001 below threshold 0.5",
+      "benchmark": {
+        "stable": {
+          "pass_rate": 1.0,
+          "mean_score": 107.934,
+          "mean_candidates": 2.0,
+          "total_seconds": 476.72
+        },
+        "experimental": {
+          "pass_rate": 1.0,
+          "mean_score": 107.935,
+          "mean_candidates": 2.0,
+          "total_seconds": 260.57
+        }
+      },
+      "heldout": null,
+      "free_agent_suggestions": [
+        {
+          "route": "gemini/gemini-3.5-flash-lite",
+          "provider": "gemini",
+          "served_model": "gemini-3.5-flash-lite",
+          "verified_free": true,
+          "verified_utc": "2026-12-05",
+          "evidence": "Thando confirmed in chat 2026-12-05 that no billing account is linked to the Gemini key's Google Cloud project, so the AI Studio free tier cannot charge (billing is opt-in). Test request 2026-12-05: provider=gemini, strategy=single, x-omniroute-response-cost=0.0000000000, 7.6 s. gemini-2.5-flash/-lite return 404 (retired for new users); Google names gemini-3.5-flash-lite as the replacement",
+          "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'gemini' and model 'gemini-3.5-flash-lite' at cost 0, else PaidRouteError",
+          "limits": "Google AI Studio free-tier rate limits; 429 at limit",
+          "notes": "Free-tier prompts may be used by Google to improve its products: send project code and public facts only, never personal data, exam or application material (CLAUDE.md OmniRoute rule)",
+          "roles": [
+            "architecture review",
+            "QA review",
+            "research summary",
+            "licensing check",
+            "DSP suggestions"
+          ]
+        },
+        {
+          "route": "openrouter/nvidia/nemotron-3.5-lightning:free",
+          "provider": "openrouter",
+          "served_model": "nvidia/nemotron-3.5-lightning:free",
+          "verified_free": true,
+          "verified_utc": "2026-12-05",
+          "evidence": "OpenRouter live models API prices it at $0 per token; test request 2026-12-05 served by provider=openrouter with strategy=single (no fallback), x-omniroute-response-cost=0.0000000000; OmniRoute ledger shows 259 OpenRouter requests at $0.00 all-time",
+          "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'openrouter' and the ':free' model above at cost 0, else PaidRouteError",
+          "limits": "20 req/min, 50 req/day per OpenRouter free tier; 429 at limit (fails closed, observed 2026-12-05 on gemma-4-31b-it:free)",
+          "notes": "needs reasoning disabled or it returns empty text. Low accuracy (0 of 5 security claims valid): second opinions only",
+          "roles": [
+            "brainstorming",
+            "second opinion"
+          ]
+        }
+      ]
+    },
+    {
+      "utc": "2026-12-05T11:04:10.764646+00:00",
+      "stable_version": "stable-3",
+      "scoring_version": 2,
+      "key": "ambient.fade_in_s",
+      "value": 5.0,
+      "previous": 3.0,
+      "decision": "rejected",
+      "reason": "score gain +0.058 below threshold 0.5",
+      "benchmark": {
+        "stable": {
+          "pass_rate": 1.0,
+          "mean_score": 107.934,
+          "mean_candidates": 2.0,
+          "total_seconds": 476.72
+        },
+        "experimental": {
+          "pass_rate": 1.0,
+          "mean_score": 107.992,
+          "mean_candidates": 2.0,
+          "total_seconds": 210.01
+        }
+      },
+      "heldout": null,
+      "free_agent_suggestions": [
+        {
+          "route": "gemini/gemini-3.5-flash-lite",
+          "provider": "gemini",
+          "served_model": "gemini-3.5-flash-lite",
+          "verified_free": true,
+          "verified_utc": "2026-12-05",
+          "evidence": "Thando confirmed in chat 2026-12-05 that no billing account is linked to the Gemini key's Google Cloud project, so the AI Studio free tier cannot charge (billing is opt-in). Test request 2026-12-05: provider=gemini, strategy=single, x-omniroute-response-cost=0.0000000000, 7.6 s. gemini-2.5-flash/-lite return 404 (retired for new users); Google names gemini-3.5-flash-lite as the replacement",
+          "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'gemini' and model 'gemini-3.5-flash-lite' at cost 0, else PaidRouteError",
+          "limits": "Google AI Studio free-tier rate limits; 429 at limit",
+          "notes": "Free-tier prompts may be used by Google to improve its products: send project code and public facts only, never personal data, exam or application material (CLAUDE.md OmniRoute rule)",
+          "roles": [
+            "architecture review",
+            "QA review",
+            "research summary",
+            "licensing check",
+            "DSP suggestions"
+          ]
+        },
+        {
+          "route": "openrouter/nvidia/nemotron-3.5-lightning:free",
+          "provider": "openrouter",
+          "served_model": "nvidia/nemotron-3.5-lightning:free",
+          "verified_free": true,
+          "verified_utc": "2026-12-05",
+          "evidence": "OpenRouter live models API prices it at $0 per token; test request 2026-12-05 served by provider=openrouter with strategy=single (no fallback), x-omniroute-response-cost=0.0000000000; OmniRoute ledger shows 259 OpenRouter requests at $0.00 all-time",
+          "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'openrouter' and the ':free' model above at cost 0, else PaidRouteError",
+          "limits": "20 req/min, 50 req/day per OpenRouter free tier; 429 at limit (fails closed, observed 2026-12-05 on gemma-4-31b-it:free)",
+          "notes": "needs reasoning disabled or it returns empty text. Low accuracy (0 of 5 security claims valid): second opinions only",
+          "roles": [
+            "brainstorming",
+            "second opinion"
+          ]
+        }
+      ]
     }
   ]
 }

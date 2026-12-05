@@ -41,6 +41,25 @@ Route `openrouter/nvidia/nemotron-3.5-lightning:free`, called only through `app/
 
 Assessment: zero-cost and fast once reasoning is off, but unreliable on correctness. Use it only for cheap brainstorming or second opinions, and verify every claim in the main session. Never use it for security sign-off or as a gate. Daily cap: 50 requests on this account.
 
+## OmniRoute free agent: Gemini route (2026-12-05)
+`gemini/gemini-3.5-flash-lite`, verified after Thando confirmed no billing is linked to the Gemini project. Every reply passed the guard (provider gemini, exact model, cost 0). Gemini 2.5 Flash and Flash-Lite return 404 for new users.
+
+| Task (role) | Latency | Tokens in/out (reasoning) | Main-session verdict |
+|---|---|---|---|
+| Security review (same prompt nemotron got) | 11.5 s | 430 / 1495 (1438) | truncated: thinking used the budget; its first point (IPv6 bypass) was invalid, since `[::1]` is refused and the server binds 127.0.0.1 |
+| Same review, 5000-token budget | 20.0 s | 430 / 4355 (4188) | 3 points: **1 valid hardening, applied** (parse Origin with `urlparse`); 1 accurate description of a deliberate trade-off (missing Origin, kept for CLI/scripts); 1 style point. No false claims |
+| Brightness DSP ideas (same prompt nemotron got) | 26.2 s | 177 / 1757 (1559) | **3 of 3 valid**, ranked well: lead lowpass to 8f0+3000 Hz (the root cause), reverb damping to 8.5 kHz, a high shelf (= `air_db`). Implemented as `music.open_arrangement` (off by default, A/B for listening) |
+| Licensing review of `dependency-register.json` | 32.3 s | 1236 / 2810 (2646) | Mostly right; 1 error (Stable Audio Open "no issue": its community licence has conditions). It also exposed that the register itself was stale on ACE-Step, Stable Audio Open and YuE; **register corrected**, with ACE-Step 1.5 MIT re-confirmed on the HF card |
+
+Assessment: clearly better than nemotron. Accurate DSP advice and a useful second opinion on security and licensing, but it still makes errors, so every claim gets checked. Thinking uses about 90 % of output tokens, so give it a budget of 5000. It is the default (first) route; nemotron is the fallback for brainstorming only.
+
+## Ground-truth benchmark (2026-12-05, `scripts/agent_benchmark.py`)
+11 fixed tasks with automatic strict scoring (research, two reasoning, code, security vuln, a security false-positive trap, two licensing, JSON, an adversarial false premise, tool calling). Full table: `agent-benchmark-results.md`.
+- **Gemini 3.5 Flash-Lite: 11/11**, mean 10.2 s, about 465 output tokens per reply (mostly thinking). Its adversarial answer ("pink noise has equal energy per octave") is correct per octave band; the first checker wrongly failed it, so it was rescored from the stored answer with no new request.
+- **Nemotron 3.5 Lightning: 9/11**, mean 3.4 s, 26 tokens. Its 2 failures are genuine: it called a fullmatch-whitelisted filename vulnerable, claiming `../../etc/passwd` passes `[A-Za-z0-9_-]{1,64}`, which is false; and it accepted the false premise ("pink noise rises +3 dB").
+- Both returned a correct structured tool call. Both completed every task.
+- Caveat: short closed questions measure a floor, not open-ended reliability. On open-ended reviews Gemini erred once in 4 tasks and Nemotron got 0/5 security claims right. Roles stay as before: Gemini for review, research and licensing second opinions; Nemotron for fast brainstorming only. Never a gate.
+
 ## Free-tier failures
 - 2026-12-05 `openrouter/google/gemma-4-31b-it:free`: 429 `model_cooldown` ("All credentials ... are cooling down"). It failed closed, with no paid fallback. Hypothesis, not checked: another session using the same gateway had used up that model's free quota.
 - 2026-12-05 nemotron: 2 empty replies (reasoning consumed the budget), $0 each.

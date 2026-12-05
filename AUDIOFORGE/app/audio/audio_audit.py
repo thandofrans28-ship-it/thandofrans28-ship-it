@@ -109,20 +109,51 @@ def fades(x: np.ndarray, sr: int) -> dict:
     return {"head_vs_body_db": round(db(x[:h]) - body, 1), "tail_vs_body_db": round(db(x[-h:]) - body, 1)}
 
 
-def audit(path: Path) -> dict:
+def audit(path: Path, base_report: dict | None = None, max_seconds: float = 600.0) -> dict:
+    """base_report: an analysis.analyse() result for the same file, reused instead of a second pass.
+    Spectral, stereo and repetition metrics read at most max_seconds (memory: 600 s stereo float64
+    is about 420 MB); level, loudness and click metrics from analyse() always cover the whole file."""
     path = Path(path)
     with tempfile.TemporaryDirectory() as td:
         wav = decode_to_wav(path, Path(td))
-        rep = analyse(wav, loop=True)
+        rep = dict(base_report) if base_report else analyse(wav, loop=True)
         rep["file"] = path.name  # never a full path: reports are committed to a public repo
-        rep["subtype"] = sf.info(str(path)).subtype if path.suffix.lower() == ".wav" else rep["subtype"] + " (decoded)"
-        x, sr = sf.read(str(wav), always_2d=True, dtype="float64")
+        if not base_report:
+            rep["subtype"] = sf.info(str(path)).subtype if path.suffix.lower() == ".wav" else rep["subtype"] + " (decoded)"
+        info = sf.info(str(wav))
+        x, sr = sf.read(str(wav), frames=int(info.samplerate * max_seconds), always_2d=True, dtype="float64")
+        rep["spectral_window_s"] = round(len(x) / sr, 1)
     rep.update(probe(path))
     rep.update(spectral(x, sr))
     rep.update(stereo(x))
     rep["repetition"] = repetition(x, sr)
     rep["fades"] = fades(x, sr)
     return rep
+
+
+# Advisory thresholds: project heuristics from the 2026-12-04 audit of the cloud outputs, not standards.
+# They never block a release (gates in config/mastering-profiles.json do that); they flag what a
+# human should listen for.
+ADVISORY = {"max_sub20_pct": 5.0, "max_mono_loss_db": 3.0, "min_music_above_2k_pct": 5.0,
+            "max_block_corr": 0.9}
+
+
+def advisories(rep: dict, engine: str) -> list[str]:
+    out = []
+    b = rep.get("band_energy_pct", {})
+    sub = b.get("0-20Hz", 0.0)
+    if sub > ADVISORY["max_sub20_pct"]:
+        out.append(f"{sub:.1f} % of power is below 20 Hz: mostly inaudible, costs headroom (low cut?)")
+    mono = rep.get("mono_folddown_loss_db")
+    if mono is not None and mono > ADVISORY["max_mono_loss_db"]:
+        out.append(f"mono fold-down loses {mono:.1f} dB: check on a phone speaker")
+    hi = b.get("2000-6000Hz", 0.0) + b.get("6000-22050Hz", 0.0)
+    if engine == "music" and hi < ADVISORY["min_music_above_2k_pct"]:
+        out.append(f"only {hi:.1f} % of power above 2 kHz: may sound dull (air_db / open_arrangement)")
+    corr = rep.get("repetition", {}).get("max_block_corr")
+    if corr is not None and corr > ADVISORY["max_block_corr"]:
+        out.append(f"waveform repeats (block correlation {corr:.2f}): possible copy-paste loop")
+    return out
 
 
 def to_markdown(r: dict) -> str:

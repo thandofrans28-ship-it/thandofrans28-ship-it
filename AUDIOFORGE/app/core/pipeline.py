@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from app import VERSION
+from app.audio import audio_audit
 from app.audio.analysis import analyse, spectral_fingerprint, variation
 from app.composers import synth, theory
 from app.core import rights
@@ -160,7 +161,8 @@ def _render_candidate(p, seed, path, settings):
         comp = theory.compose(p["style"], seed, p["duration"])
         pr = theory.PRESETS[p["style"]]
         r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False),
-                         air_db=settings["music"].get("air_db", 0.0))
+                         air_db=settings["music"].get("air_db", 0.0),
+                         open_arrangement=settings["music"].get("open_arrangement", False))
         write_wav(path, r["mix"], sr, 32)
         return {"composition": comp, "stems": r["stems"], "settings": {
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),
@@ -263,7 +265,14 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
     audit = rights.audit(p["assets"], p["engine"], layer_notes)
     final_qa = analyse(final, p["sample_rate"], None, loop=p["loop"], **_fades(p, settings))
     final_gate = quality_gate(final_qa, p["profile"], intentional_transients=transient)
-    hashes = {name: sha256(rel / name) for name in sorted(_all_files(rel))}
+    deep = audio_audit.audit(final, base_report=final_qa)  # report-only: never changes release_ready
+    deep_audit = {k: deep.get(k) for k in ("band_energy_pct", "spectral_centroid_hz", "spectral_bandwidth_hz",
+                                           "rolloff85_hz", "mid_side_ratio_db", "mono_folddown_loss_db",
+                                           "repetition", "fades", "spectral_window_s")}
+    deep_audit["advisories"] = audio_audit.advisories(deep, p["engine"])
+    dump_json(rel / "audit.json", deep_audit)
+    files["deep_audit"] = "audit.json"
+    hashes ={name: sha256(rel / name) for name in sorted(_all_files(rel))}
     ready = final_gate["passed"] and audit["passed"]
     manifest = {
         "job": job, "title": title, "engine": p["engine"], "status": "AWAITING_HUMAN_APPROVAL" if ready else "BLOCKED",
@@ -271,6 +280,7 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         "selected_seed": best["seed"], "plan": {k: v for k, v in p.items() if k != "layers"},
         "layers": p.get("layers"), "generation_settings": _jsonable(best.get("settings", {})),
         "mastering": best["mastering"], "qa": final_qa, "quality_gate": final_gate, "rights_audit": audit,
+        "deep_audit": deep_audit,
         "artwork": art, "video": video, "candidates": summary, "refinements": refinements,
         "software": software_versions(), "audioforge_version": VERSION, "git_commit": git_commit(),
         "models_used": [], "samples_used": p["assets"], "output_sha256": hashes,

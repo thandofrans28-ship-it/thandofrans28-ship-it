@@ -72,6 +72,47 @@ def test_music_air_shelf_is_off_by_default_and_brightens_when_set():
     assert hi(synth.render(comp, SR, 101, 0.3, air_db=6.0)["mix"]) > 1.5 * hi(base)
 
 
+def test_open_arrangement_is_off_by_default_and_brightens_the_lead():
+    from app.composers import synth, theory
+    comp = theory.compose("cinematic", 101, 10.0)
+    base = synth.render(comp, SR, 101, 0.3)["mix"]
+    assert np.array_equal(base, synth.render(comp, SR, 101, 0.3, open_arrangement=False)["mix"])
+    centroid = lambda x: audio_audit.spectral(x, SR)["spectral_centroid_hz"]
+    assert centroid(synth.render(comp, SR, 101, 0.3, open_arrangement=True)["mix"]) > centroid(base)
+
+
+def test_advisories_flag_the_problems_found_in_the_cloud_outputs():
+    dull_sub = {"band_energy_pct": {"0-20Hz": 12.0, "2000-6000Hz": 3.0, "6000-22050Hz": 0.1},
+                "mono_folddown_loss_db": 2.3, "repetition": {"max_block_corr": 0.03}}
+    adv = audio_audit.advisories(dull_sub, "music")
+    assert any("below 20 Hz" in a for a in adv) and any("above 2 kHz" in a for a in adv)
+    assert not any("mono" in a or "repeats" in a for a in adv)
+    assert audio_audit.advisories(dull_sub, "ambient") == [a for a in adv if "below 20 Hz" in a]  # dullness: music only
+    clean = {"band_energy_pct": {"0-20Hz": 1.0, "2000-6000Hz": 8.0}, "mono_folddown_loss_db": 0.5,
+             "repetition": {"max_block_corr": 0.1}}
+    assert audio_audit.advisories(clean, "music") == []
+
+
+def test_spectral_window_is_capped_but_level_metrics_cover_the_whole_file(tmp_path):
+    t = np.arange(SR * 20) / SR
+    x = 0.25 * np.sin(2 * np.pi * 220 * t)
+    r = audio_audit.audit(_wav(tmp_path, np.c_[x, x]), max_seconds=5)
+    assert r["spectral_window_s"] == 5.0 and abs(r["duration_s"] - 20.0) < 0.01
+
+
+def test_every_release_ships_a_deep_audit_without_changing_readiness(tmp_path):
+    import json
+    from app.core.pipeline import produce
+    m = produce({"engine": "ambient", "preset": "deep_underwater", "duration": 12, "seed": 5,
+                 "variations": 1, "video": False, "mp3": False}, out_root=tmp_path)
+    rel = tmp_path / "releases" / m["job"]
+    audit = json.loads((rel / "audit.json").read_text(encoding="utf-8"))
+    assert m["files"]["deep_audit"] == "audit.json" and "audit.json" in m["output_sha256"]
+    assert isinstance(audit["advisories"], list) and audit["band_energy_pct"]
+    assert audit["band_energy_pct"]["0-20Hz"] < 5.0  # the 25 Hz low cut keeps the preset clear of the flag
+    assert m["release_ready"] == m["quality_gate"]["passed"] and m["rights_audit"]["passed"]
+
+
 def _render_underwater(extra, seconds=12):
     spec = [{"type": "underwater", "gain_db": -6, "density": 0.4, **extra}]
     layers = ambient.build_layers(spec, SR, 102)

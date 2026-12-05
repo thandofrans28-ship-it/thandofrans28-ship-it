@@ -22,8 +22,9 @@ def omniroute_detected() -> dict:
 
 
 def free_agents_available() -> list:
-    reg = json.loads(REGISTRY.read_text(encoding="utf-8"))
-    return [r for r in reg.get("routes", []) if r.get("verified_free")]
+    """Routes classed VERIFIED_FREE and not currently exhausted/unavailable (see free_agent.py)."""
+    from app.integrations.free_agent import permitted_routes
+    return permitted_routes()
 
 
 def report() -> dict:
