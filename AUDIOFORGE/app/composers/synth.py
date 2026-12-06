@@ -199,6 +199,13 @@ def drum(note: int, vel: float, sr: int, rng, lofi: bool = False) -> np.ndarray:
         if note == 70:
             env *= np.sin(np.linspace(0, np.pi, n)) ** 0.5
         return nz * env * vel * 0.25
+    if note in (63, 64, 47):  # high conga, low conga, low tom: pitched skin with a short noise slap
+        f0, dec, slap = {63: (330.0, 14, 0.25), 64: (220.0, 11, 0.2), 47: (110.0, 7, 0.12)}[note]
+        n = int(0.4 * sr)
+        t = np.arange(n) / sr
+        ph = dsp.TWO_PI * np.cumsum(f0 * (1 + 0.5 * np.exp(-t * 40))) / sr
+        nz = signal.sosfilt(dsp.butter("bandpass", (800, 5000), sr, 2), rng.standard_normal(n)) * np.exp(-t * 90)
+        return (np.sin(ph) * np.exp(-t * dec) + nz * slap) * vel * 0.6
     if note == 37:  # rim / wood
         n = int(0.06 * sr)
         t = np.arange(n) / sr
@@ -237,14 +244,21 @@ def _steady_cut(mix: np.ndarray, sr: int, search: int, win_s: float = 0.05) -> i
 
 def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi: bool = False,
            air_db: float = 0.0, open_arrangement: bool = False, timbre: str = "v1", loop: bool = False,
-           keep_stems: bool = True) -> dict:
+           keep_stems: bool = True, should_stop=None) -> dict:
     """Render to per-track stereo stems and a stereo mix. Returns {'mix': arr, 'stems': {..}}.
     air_db: high-shelf gain at 4 kHz on the mix (0 = off; reproduces stable output exactly).
     open_arrangement: lead lowpass 8*f0+3000 Hz instead of 4*f0+800 Hz, reverb damping 8.5 kHz
     instead of 4.5 kHz (off = stable output).
     timbre: "v1" (stable) or "v2" (challenger voices + pad chorus + melody echo).
     loop: seamless loop exactly c.seconds long: tails past the end are added onto the start, filters
-    run circularly, and there are no fades."""
+    run circularly, and there are no fades.
+    should_stop: optional callable, polled before every note and before the reverb; when it returns True the
+    render raises app.core.jobs.Cancelled. A 200 s study movement (229 notes) took 136 s to render on the
+    laptop on 2026-12-06; a poll every 256 notes never fired inside it."""
+    def poll():
+        if should_stop is not None and should_stop():
+            from app.core.jobs import Cancelled
+            raise Cancelled("render stopped")
     if timbre not in ("v1", "v2"):
         raise ValueError(f"timbre must be 'v1' or 'v2', got {timbre!r}")
     vfn = voice_v2 if timbre == "v2" else voice
@@ -260,9 +274,13 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
     for n in c.notes:
         stems.setdefault(n.track, np.zeros(total))
     for n in c.notes:
+        poll()  # every note: a long-form pad note costs ~0.3-0.5 s of additive synthesis on a laptop
         start_beat = n.start
         if c.swing and (n.start * 2) % 2 == 1:  # swing off-beat eighths
             start_beat += c.swing * 0.5
+        sw16 = getattr(c, "swing16", 0.5)
+        if sw16 != 0.5 and (n.start * 4) % 2 == 1:  # off-beat 16th lands sw16 of the way through its 8th
+            start_beat += (sw16 - 0.5) * 0.5
         s0 = int(start_beat * spb * sr + rng.normal(0, 0.003) * sr * (n.track != "pad"))
         s0 = max(0, s0)
         if n.track == "drums":
@@ -287,6 +305,7 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
             out[name] = st
         mix += st
         send += st * rv
+    poll()
     if reverb_amount > 0:
         wet = dsp.reverb(send, sr, rng, seconds=2.2 + 2 * reverb_amount, wet=1.0, damping=damping)
         mix += wet * reverb_amount

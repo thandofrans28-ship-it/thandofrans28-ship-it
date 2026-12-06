@@ -15,6 +15,16 @@ The two notes marked *mirror* are exact copies of files in the repository (`AUDI
 - [[Session Continuation]] (*mirror*): resume checklist for the next Claude session.
 - [[Current Status]], [[Next Actions]], [[Project Overview]], [[System Health]]: older dashboard notes. The System Status mirror replaces them where they disagree.
 
+## Command Centre (2026-12-06 overhaul)
+- [[System Map]]: one-page map of the system and which note answers which question. Every path is in the repository's `PROJECT_MAP.md`.
+- [[Music Engine]]: how a track is made, step by step, and the quality evaluation framework.
+- [[Genre Taxonomy]]: genre → subgenre → … → evaluation, the presets with sourced tempos, and status rules. Research: [[Genre Research 2026-12-06]].
+- [[Instrument Library]]: every synthesised voice and drum, including the new congas, tom and 16th swing.
+- [[Long-form]]: modes, beds, harmony options, verified playback and cancel.
+- [[Voice Research]]: the local VoiceStudio audit and voice privacy rules.
+- [[Licensing Register]] and [[Model Register]]: what may be used, and what is blocked and why.
+- [[Open Source Research 2026-12-06]]: candidates, with licences re-checked through the GitHub API.
+
 ## How it works
 - [[System Architecture]], [[Audio Pipeline]], [[Data Flow]], [[Agent Architecture]]
 - [[Technical Decisions]]: why each design choice was made.

@@ -17,3 +17,6 @@ models/*
 .venv/
 __pycache__/
 .pytest_cache/
+
+# Private voice data (samples, references, voice models): local only, never committed
+voice-data/

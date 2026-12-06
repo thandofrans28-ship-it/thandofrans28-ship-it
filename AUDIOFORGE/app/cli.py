@@ -38,7 +38,8 @@ def cmd_produce(a):
             brief["title"] = a.title
     from app.core import jobs
     with jobs.run("produce", brief, title=brief.get("title") or f"{brief.get('engine')} {brief.get('style') or brief.get('preset') or ''}") as job:
-        m = produce(brief, progress=lambda s: (print("  ..", s, file=sys.stderr), jobs.progress(job, s)))
+        m = produce(brief, progress=lambda s: (print("  ..", s, file=sys.stderr), jobs.progress(job, s)),
+                    cancel=jobs.CancelFlag(job), stage=lambda n, f=None: jobs.stage(job, n, f))
         job["outputs"] = [str(ROOT / "releases" / m["job"])]
     out = {k: m.get(k) for k in ("job", "title", "status", "release_ready", "files", "elapsed_s")}
     if "quality_gate" in m:
@@ -61,7 +62,7 @@ def cmd_longform(a):
             print("  ..", s, file=sys.stderr, flush=True)
             jobs.progress(job, s)
         m = produce_longform(a.mode, a.minutes, a.seed, a.timbre, mp3=not a.no_mp3, bed=a.bed,
-                             progress=prog, cancel=jobs.CancelFlag(job))
+                             progress=prog, cancel=jobs.CancelFlag(job), stage=lambda n, f=None: jobs.stage(job, n, f))
         job["outputs"] = [str(ROOT / "releases" / m["job"])]
     _print({k: m[k] for k in ("job", "mode", "duration_s", "duration_exact", "status", "release_ready",
                               "max_boundary_step_db", "realtime_factor", "peak_rss_mb", "files")}
@@ -85,7 +86,7 @@ def cmd_demo(a):
         for b in briefs:
             print(f"== {b['id']}", file=sys.stderr)
             jobs.progress(job, f"brief {b['id']}")
-            m = produce(b, progress=(lambda s: print("  ..", s, file=sys.stderr)))
+            m = produce(b, progress=(lambda s: print("  ..", s, file=sys.stderr)), cancel=jobs.CancelFlag(job))
             results.append({"id": b["id"], "status": m["status"], "release_ready": m["release_ready"],
                             "dir": f"releases/{m['job']}"})
             job["outputs"].append(f"releases/{m['job']}")
@@ -109,7 +110,8 @@ def cmd_jobs(a):
         _print({"id": a.cancel, "cancel_requested": jobs.request_cancel(a.cancel)})
         return
     _print({"resources": jobs.resources(),
-            "jobs": [{k: j.get(k) for k in ("id", "title", "state", "pid", "cancel_requested", "outputs")}
+            "jobs": [{k: j.get(k) for k in ("id", "title", "state", "stage", "fraction", "pid", "process",
+                                            "cancel_requested", "outputs")}
                      | {"last": (j.get("progress") or [""])[-1], "error": j.get("error")} for j in jobs.list_jobs(a.limit)]})
 
 
@@ -194,7 +196,7 @@ def main(argv=None):
     sub.add_parser("list", help="list release packages").set_defaults(fn=cmd_list)
     p = sub.add_parser("jobs", help="every registered job (CLI, scripts, dashboard) with real state, plus RAM/disk")
     p.add_argument("--limit", type=int, default=20)
-    p.add_argument("--cancel", metavar="JOB_ID", help="ask a running job to stop between movements")
+    p.add_argument("--cancel", metavar="JOB_ID", help="cancel a queued or running job (renders stop at the next check)")
     p.set_defaults(fn=cmd_jobs)
     for name, fn in (("approve", cmd_approve), ("reject", cmd_reject)):
         p = sub.add_parser(name)
@@ -206,12 +208,15 @@ def main(argv=None):
     p.set_defaults(fn=cmd_dashboard)
     sub.add_parser("stop", help="stop the dashboard and any job it runs").set_defaults(fn=cmd_stop)
     a = ap.parse_args(argv)
-    from app.core.jobs import Busy
+    from app.core.jobs import Busy, Cancelled
     try:
         return a.fn(a) or 0
     except Busy as e:
         print(f"not started: {e}. See `python -m app.cli jobs`.", file=sys.stderr)
         return 3
+    except Cancelled as e:
+        print(f"cancelled: {e}. No release was marked ready.", file=sys.stderr)
+        return 4
 
 
 if __name__ == "__main__":

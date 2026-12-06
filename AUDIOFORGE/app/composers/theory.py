@@ -61,6 +61,26 @@ PRESETS = {
     "amapiano":  dict(tempo=(110, 114), scales=["minor", "dorian"], sevenths=True, swing=0.06, bars_per_chord=1,
                       drums="amapiano", roles={"pad": "keys", "melody": "pluck", "bass": "logdrum"},
                       density=0.5, reverb=0.25),
+    # dance-music genres (2026-12-06). Tempo ranges and grooves: app/composers/genres.py, each with its source
+    # and verification status. swing16: where the off-beat 16th lands within its 8th (0.5 = straight).
+    "house":     dict(tempo=(120, 126), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.52,
+                      bars_per_chord=1, drums="house", roles={"pad": "keys", "melody": "pluck", "bass": "bass"},
+                      density=0.5, reverb=0.22),
+    "deep_house": dict(tempo=(118, 124), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.55,
+                       bars_per_chord=2, drums="deep_house", roles={"pad": "keys", "melody": "keys_hi", "bass": "sub"},
+                       density=0.4, reverb=0.3),
+    "tech_house": dict(tempo=(123, 126), scales=["minor"], sevenths=False, swing=0.0, swing16=0.58,
+                       bars_per_chord=2, drums="tech_house", roles={"pad": "pad", "melody": "pluck", "bass": "bass"},
+                       density=0.35, reverb=0.15),
+    "afro_house": dict(tempo=(118, 122), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.54,
+                       bars_per_chord=2, drums="afro_house", roles={"pad": "pad", "melody": "bell", "bass": "bass",
+                       "arp": "pluck"}, density=0.45, reverb=0.3),
+    "gqom":      dict(tempo=(120, 126), scales=["minor", "harmonic_minor"], sevenths=False, swing=0.0, swing16=0.5,
+                      bars_per_chord=2, drums="gqom", roles={"pad": "strings", "melody": "lead", "bass": "sub"},
+                      density=0.3, reverb=0.25),
+    "ukg_2step": dict(tempo=(128, 132), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.58,
+                      bars_per_chord=1, drums="ukg_2step", roles={"pad": "keys", "melody": "pluck", "bass": "bass"},
+                      density=0.5, reverb=0.2),
 }
 
 
@@ -88,6 +108,7 @@ class Composition:
     beats_per_bar: int = 4
     roles: dict = field(default_factory=dict)
     swing: float = 0.0
+    swing16: float = 0.5  # 0.5 = straight 16ths; 0.58 = the off-16th lands 58 % through its 8th
 
     @property
     def total_beats(self) -> float:
@@ -236,7 +257,7 @@ def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: 
     motif_a, motif_b = make_motif(rng, pr["density"]), make_motif(rng, pr["density"])
     comp = Composition(title=title, style=style, tempo=tempo, key_root=key_root, scale=scale, progression=prog,
                        progression_roman=[ROMAN[d] for d in prog], sections=sections, motif=motif_a,
-                       roles=dict(pr["roles"]), swing=pr["swing"])
+                       roles=dict(pr["roles"]), swing=pr["swing"], swing16=pr.get("swing16", 0.5))
     var = dict(variation or {})
     if "b_fresh_seed" in var:  # a different progression of the same length for B sections
         brng = np.random.default_rng(var.pop("b_fresh_seed"))
@@ -320,6 +341,10 @@ def _bass_bar(c, rng, beat0, root_pitch, energy):
         return [Note(beat0, 4.0, root_pitch, 0.5 * energy + 0.2, "bass")]
     if style == "electronic":
         return [Note(beat0 + o, 0.4, root_pitch + (12 if o % 1 else 0), 0.7, "bass") for o in (0.5, 1.5, 2.5, 3.5)]
+    if style in GENRE_BASS:  # (onset, dur, interval above the chord root) per bar
+        pats = GENRE_BASS[style]
+        pat = pats[0] if len(pats) == 1 or rng.uniform() < 0.7 else pats[1]
+        return [Note(beat0 + o, d, root_pitch + iv, 0.72 * (0.85 + 0.15 * energy), "bass") for o, d, iv in pat]
     pat = [(0, 1.5), (1.5, 0.5), (2, 1.5), (3.5, 0.5)]
     return [Note(beat0 + o, d * 0.9, root_pitch + (7 if i == 3 else 0), 0.65, "bass") for i, (o, d) in enumerate(pat)]
 
@@ -332,6 +357,31 @@ DRUM_KITS = {  # GM-ish note numbers: 36 kick, 38 snare, 39 clap, 42 closed hat,
     "game": {36: [0, 1.5, 2], 38: [1, 3], 42: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]},
     "cinematic": {36: [0], 38: [2], 70: []},
     "amapiano": {36: [0, 1, 2, 3], 37: [0.75, 2.75], 70: [0.25, 0.5, 1.25, 1.5, 2.25, 2.5, 3.25, 3.5], 39: [1, 3]},
+    # 63/64 high/low conga, 47 low tom (GM numbers, synthetic voices in synth.drum)
+    "house": {36: [0, 1, 2, 3], 39: [1, 3], 46: [0.5, 1.5, 2.5, 3.5], 42: [0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75]},
+    "deep_house": {36: [0, 1, 2, 3], 39: [1, 3], 70: [0.25, 0.5, 0.75, 1.25, 1.5, 1.75, 2.25, 2.5, 2.75, 3.25, 3.5, 3.75],
+                   37: [1.75, 3.5]},
+    "tech_house": {36: [0, 1, 2, 3], 39: [1, 3], 46: [0.5, 1.5, 2.5, 3.5],
+                   42: [0, 0.25, 0.75, 1, 1.25, 1.75, 2, 2.25, 2.75, 3, 3.25, 3.75], 37: [0.75, 2.25]},
+    "afro_house": {36: [0, 1, 2, 3], 39: [1, 3], 70: [0.25, 0.5, 0.75, 1.25, 1.5, 1.75, 2.25, 2.5, 2.75, 3.25, 3.5, 3.75],
+                   37: [0, 0.75, 1.5, 2.5, 3.0], 63: [0.5, 1.75, 2.5, 3.75], 64: [1.25, 3.25]},
+    "gqom": {36: [0, 0.75, 1.5, 2.5, 3.25], 47: [1, 2.75, 3.5], 39: [2], 37: [0.5, 1.25, 2.25, 3.75],
+             70: [0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75]},
+    "ukg_2step": {36: [0, 2.5], 38: [1, 3], 42: [0.25, 0.5, 0.75, 1.25, 1.5, 1.75, 2.25, 2.5, 2.75, 3.25, 3.5, 3.75],
+                  37: [1.75, 3.75]},
+}
+
+GENRE_BASS = {  # bar patterns: (onset beat, duration beats, interval above the chord root)
+    "house": [[(0.5, 0.4, 0), (1.5, 0.4, 0), (2.5, 0.4, 0), (3.5, 0.4, 12)],
+              [(0.5, 0.4, 0), (1.5, 0.4, 12), (2.5, 0.4, 0), (3.25, 0.2, 7), (3.5, 0.4, 0)]],
+    "deep_house": [[(0, 1.4, 0), (1.5, 0.5, 0), (2.5, 1.0, 7), (3.5, 0.4, 0)],
+                   [(0, 0.9, 0), (1.0, 0.4, 12), (1.5, 1.4, 0), (3.0, 0.9, 10)]],
+    "tech_house": [[(0.5, 0.2, 0), (1.5, 0.2, 0), (1.75, 0.2, 0), (2.5, 0.2, 0), (3.5, 0.2, 0), (3.75, 0.2, 0)]],
+    "afro_house": [[(0, 0.6, 0), (0.75, 0.4, 0), (1.5, 0.6, 7), (2.5, 0.4, 0), (3.0, 0.6, 12)],
+                   [(0.5, 0.4, 0), (1.25, 0.6, 0), (2.0, 0.4, 7), (2.75, 0.6, 0)]],
+    "gqom": [[(0, 1.2, 0), (1.5, 0.6, 0), (2.75, 0.9, -2)]],
+    "ukg_2step": [[(0, 0.6, 0), (0.75, 0.4, 12), (1.5, 0.4, 0), (2.5, 0.6, 7), (3.25, 0.4, 0)],
+                  [(0, 0.4, 0), (1.0, 0.4, 12), (1.75, 0.6, 0), (2.5, 0.4, 0), (3.5, 0.4, 10)]],
 }
 
 

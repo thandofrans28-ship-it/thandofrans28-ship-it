@@ -90,6 +90,32 @@ Operational state, jobs, audio inventory, results tables and known issues now li
 - Research: minimum age and AI disclosure, checked at source. See vault
   `01 - Research/Eligibility and AI Disclosure 2026-12-06`.
 
+## Session 7: autonomous production overhaul (2026-12-06 evening)
+
+Results and measurements: `AUDIOFORGE_SYSTEM_STATUS.md` section 0. Component map with every path:
+`PROJECT_MAP.md`. Obsidian: `AUDIOFORGE_OBSIDIAN_AUDIT.md`.
+
+- Playback rebuilt and browser-tested (Range streaming, persistent player): `reports/playback-acceptance-2026-12-06.md`.
+- Jobs: child-process renders, cancel inside a movement (0.5 s live), registry write retry, worker survives
+  failures, warm import, no empty FLAC after a cancel.
+- New modules: `app/core/library.py` (real file facts, previews, inventory), `app/core/knowledge.py`
+  (vault graph), `app/composers/genres.py` (taxonomy and computed support matrix).
+- Six dance presets (house, deep house, tech house, Afro house, gqom, UKG 2-step): 18 demos over 3 seeds,
+  all pass QA, all six computed "Tested" (not listened to).
+- Noise engine acceptance on its own: 8 of 8 pass (white, pink, brown, soft pink; 120 s loops).
+- Voice repository audited, not installed. `voice-data/` git-ignored.
+- Vault Command Centre: System Map, Music Engine, Genre Taxonomy, Instrument Library, Long-form,
+  Voice Research, Licensing Register, Model Register, two research notes.
+- New scripts: `scripts/audio_inventory.py`.
+- Tests: 231 pass, 0 fail on the laptop (21:26).
+
+Not done in session 7 (carry forward):
+
+- Automation: batch, album and preset runs from the dashboard; album assembly (P4).
+- Commercial research gaps: payout routes and fees to South Africa, other distributors' AI rules.
+- Render speed: `_additive` is 102 s of a 136 s movement.
+- The 8 h start delay (2 of 6 starts) is unexplained.
+
 ## What exists (code locations)
 
 | Capability | Where | Notes |

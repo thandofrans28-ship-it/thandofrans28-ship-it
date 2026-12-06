@@ -1,87 +1,145 @@
-"""Local dashboard: stdlib HTTP server on 127.0.0.1 with a single bounded job worker.
+"""Local dashboard: stdlib HTTP server on 127.0.0.1 with one render worker.
 
 The CLI does everything without it; if this breaks, production still works.
+
+Jobs live in the shared registry (app/core/jobs.py, logs/jobs/): a queued job is written to disk when it is
+submitted, so the CLI sees it, history survives a restart, and Cancel works for queued and running jobs.
+Audio is streamed from disk with HTTP Range support (206 Partial Content), so the browser can start, seek
+and resume an 8 h file without anything loading it whole.
 """
 from __future__ import annotations
 
 import json
 import os
-import queue
+import re
 import signal
+import subprocess
+import sys
 import threading
 import time
 import traceback
 import urllib.request
+from collections import deque
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from app.core import jobs
+from app.core import jobs, library
 from app.core.io import ROOT
 
 PIDFILE = ROOT / "logs" / "dashboard.pid"
 PORTFILE = ROOT / "logs" / "dashboard.port"
 HTML = Path(__file__).with_name("index.html")
-SERVE_ROOTS = [ROOT / "releases", ROOT / "production"]
+SERVE_ROOTS = [ROOT / "releases", ROOT / "production", ROOT / "benchmarks" / "runs"]
 MAX_QUEUE = 5
-CT = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".png": "image/png",
-      ".json": "application/json", ".mid": "audio/midi", ".html": "text/html; charset=utf-8"}
+CHUNK = 256 * 1024
+CT = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".ogg": "audio/ogg",
+      ".opus": "audio/ogg", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".png": "image/png",
+      ".json": "application/json", ".mid": "audio/midi", ".html": "text/html; charset=utf-8",
+      ".md": "text/markdown; charset=utf-8"}
+RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+QUIET = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)  # browsers drop media requests on seek
 
-JOBS: list[dict] = []
-Q: "queue.Queue[dict]" = queue.Queue(maxsize=MAX_QUEUE)
+QUEUE: "deque[str]" = deque()  # registry ids of jobs this dashboard owns, oldest first
+LOCK = threading.Lock()
 STOP = threading.Event()
 
 
+def _load(job_id: str) -> dict | None:
+    p = jobs.JOBS_DIR / f"{job_id}.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _run_job(job: dict) -> None:
+    """Execute one begun job; the registry records done / failed / cancelled."""
+    kind, args = job["kind"], job["args"]
+    flag = jobs.CancelFlag(job)
+    with jobs.run(kind, args, job=job):
+        prog = lambda s: jobs.progress(job, s)  # noqa: E731
+        stage = lambda n, f=None: jobs.stage(job, n, f)  # noqa: E731
+        if kind == "produce":
+            from app.core.pipeline import produce
+            m = produce(args, progress=prog, cancel=flag, stage=stage)
+        elif kind == "longform":
+            from app.core.longform import produce_longform
+            m = produce_longform(args["mode"], args["minutes"], args["seed"], args["timbre"], bed=args.get("bed"),
+                                 progress=prog, cancel=flag, stage=stage)
+        else:
+            from app.core.improve import run_cycles
+            stage("rendering")
+            job["result"] = run_cycles(int(args["cycles"]))
+            return
+        job["outputs"] = [f"releases/{m['job']}"]
+        job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"]}
+
+
+CHILD: dict = {}  # the render child process this dashboard is waiting on: {"id": ..., "proc": Popen}
+
+
+def _spawn_and_wait(job: dict) -> None:
+    """Run one begun job in a child process (`python -m app.dashboard.server --run-job ID`).
+    In a thread of this process a render held the GIL long enough to make API and media requests take
+    2.7-15 s (2026-12-06). A child keeps the server responsive, and a crash cannot take the worker down.
+    The child records done / failed / cancelled itself; its output goes to logs/jobs/<id>.log."""
+    log = jobs.JOBS_DIR / f"{job['id']}.log"
+    with log.open("ab") as out:
+        # below-normal priority: the render yields the CPU to the server and the browser (playback, polls)
+        low = {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == "nt" else \
+              {"preexec_fn": lambda: os.nice(5)}
+        p = subprocess.Popen([sys.executable, "-m", "app.dashboard.server", "--run-job", job["id"]],
+                             cwd=str(ROOT), stdout=out, stderr=subprocess.STDOUT, **low)
+        CHILD.update(id=job["id"], proc=p)
+        try:
+            p.wait()
+        finally:
+            CHILD.clear()
+
+
 def _worker():
-    from app.core.improve import run_cycles
-    from app.core.pipeline import produce
+    """One render at a time. A queued job waits (stays 'queued', with the reason) while another render runs
+    anywhere on the machine or memory headroom is low; it never fails just because the machine is busy."""
     while not STOP.is_set():
-        try:
-            job = Q.get(timeout=0.5)
-        except queue.Empty:
+        with LOCK:
+            jid = QUEUE[0] if QUEUE else None
+        if jid is None:
+            STOP.wait(0.5)
             continue
-        job["state"] = "running"
-        job["started"] = time.time()
-        args = job.get("brief") or job.get("longform") or {"cycles": job.get("cycles")}
         try:
-            # also registered in the shared job registry: visible to `app.cli jobs`, survives a restart,
-            # and refused (Busy) while another render runs anywhere on the machine
-            with jobs.run(job["kind"], args, title=f"dashboard #{job['id']} {job['kind']}") as reg:
-                job["registry_id"] = reg["id"]
-
-                def prog(s):
-                    job["progress"].append(s)
-                    jobs.progress(reg, s)
-                if job["kind"] == "produce":
-                    m = produce(job["brief"], progress=prog)
-                    job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"]}
-                elif job["kind"] == "longform":
-                    from app.core.longform import produce_longform
-                    lf = job["longform"]
-                    m = produce_longform(lf["mode"], lf["minutes"], lf["seed"], lf["timbre"], bed=lf.get("bed"),
-                                         progress=prog, cancel=_AnyCancel(job["cancel"], jobs.CancelFlag(reg)))
-                    job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"],
-                                     "duration_s": m["duration_s"]}
-                else:
-                    job["result"] = run_cycles(int(job["cycles"]))
-                if isinstance(job["result"], dict) and job["result"].get("job"):
-                    reg["outputs"] = [f"releases/{job['result']['job']}"]
-            job["state"] = "done"
-        except Exception as e:  # noqa: BLE001
-            job["state"] = "failed"
-            job["error"] = repr(e)
-            job["progress"].append(traceback.format_exc(limit=2))
-        job["finished"] = time.time()
-
-
-class _AnyCancel:
-    """Cancelled from the dashboard button (Event) or from `app.cli jobs --cancel` (registry flag)."""
-
-    def __init__(self, *flags):
-        self.flags = flags
-
-    def is_set(self) -> bool:
-        return any(f.is_set() for f in self.flags)
+            job = _load(jid)
+            if job is None or job["state"] != "queued":  # cancelled while queued, or removed
+                with LOCK:
+                    QUEUE.popleft()
+                continue
+            try:
+                jobs.begin(job)
+            except jobs.Cancelled:
+                with LOCK:
+                    QUEUE.popleft()
+                continue
+            except jobs.Busy as e:
+                if job.get("waiting") != str(e):
+                    job["waiting"] = str(e)
+                    jobs._write(job)
+                STOP.wait(5)
+                continue
+            with LOCK:
+                QUEUE.popleft()
+            job.pop("waiting", None)
+            _spawn_and_wait(job)
+        except Exception:  # noqa: BLE001 - the worker must survive anything; the job is marked failed
+            with LOCK:
+                if QUEUE and QUEUE[0] == jid:
+                    QUEUE.popleft()
+            j = _load(jid)
+            if j and j["state"] in ("queued", "running"):
+                try:
+                    jobs.finish(j, "failed", error=traceback.format_exc(limit=3))
+                except OSError:
+                    pass
 
 
 def _options():
@@ -112,31 +170,132 @@ def longform_job(body: dict) -> dict:
     return {"mode": mode, "minutes": minutes, "seed": int(body.get("seed", 1)), "timbre": timbre, "bed": bed}
 
 
-def _releases():
+_KNOW: list = [0.0, None]
+
+
+def _knowledge() -> dict:
+    """Vault summary, cached 60 s: a full link scan of the vault takes ~2.5 s."""
+    if _KNOW[1] is None or time.time() - _KNOW[0] > 60:
+        from app.core.knowledge import summary
+        _KNOW[:] = [time.time(), summary()]
+    return _KNOW[1]
+
+
+def _packs() -> list[dict]:
+    """Blind listening packs: clips only. The answer key's path is shown, never its contents."""
     out = []
-    for m in sorted((ROOT / "releases").glob("*/manifest.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        d = json.loads(m.read_text(encoding="utf-8"))
-        out.append({"job": d["job"], "title": d.get("title"), "engine": d["engine"], "status": d["status"],
-                    "release_ready": d["release_ready"], "files": d.get("files"), "assets": d.get("assets"),
-                    "created": d.get("created_utc"), "candidates": d.get("candidates"),
-                    "qa": {k: d.get("qa", {}).get(k) for k in ("integrated_lufs", "true_peak_dbtp", "duration_s",
-                                                               "click_events", "loudness_range_lu")} if d.get("qa") else None,
-                    "gate": d.get("quality_gate"), "rights": (d.get("rights_audit") or {}).get("passed")})
+    for d in sorted((ROOT / "benchmarks" / "runs").glob("listening-pack-*")):
+        clips = sorted(p for p in d.iterdir() if p.suffix.lower() in (".flac", ".wav", ".mp3"))
+        out.append({"name": d.name, "sheet": str(d / "sheet.md"), "key": str(d / "key.json"),
+                    "clips": [{"rel": f"benchmarks/runs/{d.name}/{p.name}", "name": p.stem} for p in clips]})
+    return out
+
+
+def _title(kind: str, args: dict) -> str:
+    if kind == "longform":
+        return f"{args['mode']} {args['minutes']:g} min · seed {args['seed']}"
+    if kind == "produce":
+        what = args.get("style") or args.get("preset") or ""
+        return args.get("title") or f"{args.get('engine')} {what} · {args.get('duration', 60):g} s · seed {args.get('seed', 1)}"
+    return f"improvement × {args.get('cycles')}"
+
+
+def submit(kind: str, args: dict) -> dict:
+    """Queue a job. Refuses an identical job that is already queued or running (duplicate prevention)."""
+    same = [j for j in jobs.list_jobs(200) if j["state"] in ("queued", "running")
+            and j["kind"] == kind and j.get("args") == args]
+    if same:
+        raise FileExistsError(f"the same {kind} job is already {same[0]['state']} ({same[0]['id']})")
+    with LOCK:
+        if len(QUEUE) >= MAX_QUEUE:
+            raise OverflowError(f"queue full ({MAX_QUEUE}); wait for jobs to finish")
+        job = jobs.enqueue(kind, args, title=_title(kind, args))
+        QUEUE.append(job["id"])
+    return job
+
+
+def cancel(job_id: str) -> bool:
+    """Cancel a queued or running job. A queued job this dashboard owns is marked cancelled at once."""
+    if not jobs.request_cancel(job_id):
+        return False
+    j = _load(job_id)
+    if j and j["state"] == "queued" and int(j.get("pid", -1)) == os.getpid():
+        jobs.finish(j, "cancelled", error="cancelled while queued")
+    return True
+
+
+def job_view(limit: int = 40) -> list[dict]:
+    """Registry jobs plus queue position, elapsed time and whether Cancel is possible."""
+    with LOCK:
+        order = list(QUEUE)
+    out = []
+    now = time.time()
+    for j in jobs.list_jobs(limit):
+        j["queue_position"] = order.index(j["id"]) + 1 if j["id"] in order else None
+        j["elapsed_s"] = round((j.get("finished") or now) - j["started"], 1) if j.get("started") else None
+        j["cancellable"] = j["state"] == "queued" or (j["state"] == "running" and j["kind"] != "improve")
+        out.append(j)
     return out
 
 
 class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # keep-alive: media players issue many small Range requests
+
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype="application/json"):
+    def _send(self, code, body, ctype="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def _send_file(self, target: Path):
+        """Stream a file with single-range support (RFC 9110): 200 full, 206 partial, 416 unsatisfiable.
+        Never reads the whole file into memory."""
+        st = target.stat()
+        size = st.st_size
+        start, end, code = 0, size - 1, 200
+        rng = self.headers.get("Range")
+        if rng and "," not in rng:  # multi-range requests get the full file, which the RFC allows
+            m = RANGE.fullmatch(rng.strip())
+            if m and (m[1] or m[2]):
+                if m[1] == "":
+                    start, end = max(0, size - int(m[2])), size - 1
+                else:
+                    start, end = int(m[1]), min(int(m[2]), size - 1) if m[2] else size - 1
+                if start >= size or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                code = 206
+        self.send_response(code)
+        self.send_header("Content-Type", CT.get(target.suffix.lower(), "application/octet-stream"))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if code == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Last-Modified", formatdate(st.st_mtime, usegmt=True))
+        self.send_header("ETag", f'"{size:x}-{st.st_mtime_ns:x}"')
+        self.send_header("Cache-Control", "no-cache")  # revalidate: a re-render may replace the file
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        with target.open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(CHUNK, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
 
     def _trusted(self, post: bool) -> bool:
         """Block other web pages from driving the dashboard. Host must be our own loopback name
@@ -161,6 +320,15 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except QUIET:  # the browser cancelled a media request (seek, track change): normal, not an error
+            self.close_connection = True
+
+    def do_HEAD(self):  # noqa: N802
+        self.do_GET()
+
     def do_GET(self):  # noqa: N802
         path = urlparse(self.path).path
         if not self._trusted(post=False):
@@ -170,12 +338,13 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/options":
             return self._send(200, _options())
         if path == "/api/jobs":
-            # the cancel Event is internal state; expose only whether it was requested
-            return self._send(200, [{**{k: v for k, v in j.items() if k != "cancel"},
-                                     "cancel_requested": j["cancel"].is_set() if "cancel" in j else None}
-                                    for j in JOBS[-30:]][::-1])
-        if path == "/api/releases":
-            return self._send(200, _releases())
+            return self._send(200, job_view())
+        if path == "/api/library":
+            entries = library.scan()
+            return self._send(200, {"version": library.version(entries), "releases": entries})
+        if path == "/api/releases":  # compact list kept for scripts written against the old API
+            return self._send(200, [{k: e.get(k) for k in ("job", "title", "engine", "status", "release_ready")}
+                                    for e in library.scan()])
         if path.startswith("/api/releases/"):
             seg = self._job_segment(path)
             if seg is None:
@@ -186,15 +355,24 @@ class H(BaseHTTPRequestHandler):
             from app.integrations.status import report
             return self._send(200, report())
         if path == "/api/system":
-            # every registered job on the machine (CLI, scripts, dashboard), dead processes shown as "died"
-            return self._send(200, {"resources": jobs.resources(), "jobs": jobs.list_jobs(30)})
+            return self._send(200, {"resources": jobs.resources(), "jobs": job_view(30),
+                                    "dashboard": {"pid": os.getpid(), "process": jobs.proc_stats(os.getpid())}})
+        if path == "/api/knowledge":
+            return self._send(200, _knowledge())
+        if path == "/api/genres":
+            from app.composers.genres import matrix
+            return self._send(200, {"genres": matrix()})
+        if path == "/api/experiments":
+            return self._send(200, {"packs": _packs()})
         if path == "/api/health":
-            return self._send(200, {"ok": True, "pid": os.getpid(), "queued": Q.qsize()})
+            with LOCK:
+                q = len(QUEUE)
+            return self._send(200, {"ok": True, "pid": os.getpid(), "queued": q})
         if path.startswith("/files/"):
             target = (ROOT / unquote(path[len("/files/"):])).resolve()
             if not any(str(target).startswith(str(r.resolve()) + os.sep) for r in SERVE_ROOTS) or not target.is_file():
                 return self._send(404, {"error": "not found"})
-            return self._send(200, target.read_bytes(), CT.get(target.suffix, "application/octet-stream"))
+            return self._send_file(target)
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):  # noqa: N802
@@ -205,45 +383,33 @@ class H(BaseHTTPRequestHandler):
             body = self._body()
         except json.JSONDecodeError:
             return self._send(400, {"error": "bad JSON"})
-        if path.startswith("/api/system/jobs/") and path.endswith("/cancel"):
-            jid = unquote(path.split("/")[4]) if len(path.split("/")) == 6 else ""
-            ok = bool(jobs.JOB_ID.fullmatch(jid)) and jobs.request_cancel(jid)
+        parts = path.split("/")
+        if len(parts) == 5 and parts[1] == "api" and parts[2] in ("jobs", "system") and parts[4] == "cancel" \
+                or len(parts) == 6 and parts[1:3] == ["api", "system"] and parts[5] == "cancel":
+            jid = unquote(parts[3] if len(parts) == 5 else parts[4])
+            ok = bool(jobs.JOB_ID.fullmatch(jid)) and cancel(jid)
             return self._send(200 if ok else 404, {"id": jid, "cancel_requested": ok})
-        if path.startswith("/api/jobs/") and path.endswith("/cancel"):
-            try:
-                jid = int(path.split("/")[3])
-            except (ValueError, IndexError):
-                return self._send(404, {"error": "not found"})
-            job = next((j for j in JOBS if j["id"] == jid), None)
-            if job is None or "cancel" not in job:
-                return self._send(404, {"error": "not found or not cancellable"})
-            job["cancel"].set()
-            return self._send(200, {"id": jid, "cancel_requested": True})
         if path in ("/api/jobs", "/api/improve", "/api/longform"):
-            job = {"id": len(JOBS) + 1, "state": "queued", "progress": [], "created": time.time()}
-            if path == "/api/longform":
-                try:
-                    job.update(kind="longform", longform=longform_job(body), cancel=threading.Event())
-                except (ValueError, TypeError) as e:
-                    return self._send(400, {"error": str(e)})
-            elif path == "/api/jobs":
-                from app.core.pipeline import plan
-                try:
-                    plan(body)
-                except (ValueError, TypeError) as e:
-                    return self._send(400, {"error": str(e)})
-                job.update(kind="produce", brief=body)
-            else:
-                job.update(kind="improve", cycles=max(1, min(int(body.get("cycles", 1)), 3)))
             try:
-                Q.put_nowait(job)
-            except queue.Full:
-                return self._send(429, {"error": f"queue full ({MAX_QUEUE}); wait for jobs to finish"})
-            JOBS.append(job)
+                if path == "/api/longform":
+                    kind, args = "longform", longform_job(body)
+                elif path == "/api/jobs":
+                    from app.core.pipeline import plan
+                    plan(body)
+                    kind, args = "produce", body
+                else:
+                    kind, args = "improve", {"cycles": max(1, min(int(body.get("cycles", 1)), 3))}
+            except (ValueError, TypeError) as e:
+                return self._send(400, {"error": str(e)})
+            try:
+                job = submit(kind, args)
+            except FileExistsError as e:
+                return self._send(409, {"error": str(e)})
+            except OverflowError as e:
+                return self._send(429, {"error": str(e)})
             return self._send(202, {"id": job["id"]})
         if path.startswith("/api/releases/") and path.endswith(("/approve", "/reject")):
             from app.cli import _set_approval
-            parts = path.split("/")
             seg = self._job_segment(path)
             if seg is None or len(parts) != 5:
                 return self._send(404, {"error": "not found"})
@@ -293,16 +459,30 @@ def _shutdown():
 
 def serve(port: int = 8765):
     global SERVER
+    STOP.clear()
     SERVER = ThreadingHTTPServer((BIND, port), H)
+    SERVER.daemon_threads = True
     PIDFILE.parent.mkdir(parents=True, exist_ok=True)
     PIDFILE.write_text(str(os.getpid()))
     PORTFILE.write_text(str(port))
     threading.Thread(target=_worker, daemon=True).start()
+    def warm():  # first-use costs, paid at startup instead of inside a request
+        library.scan()  # ffprobe per MP3
+        import app.core.longform  # noqa: F401 - cold scipy.signal import: 12.9 s on the laptop (2026-12-06)
+    threading.Thread(target=warm, daemon=True).start()
     print(f"AUDIOFORGE dashboard on http://127.0.0.1:{port}  (stop: python -m app.cli stop)", flush=True)
     try:
         SERVER.serve_forever()
     finally:
         STOP.set()
+        child = dict(CHILD)
+        if child:  # stopping the dashboard stops its render: the child sees the flag within about a second
+            jobs.request_cancel(child["id"])
+            try:
+                child["proc"].wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                child["proc"].kill()  # its record then shows 'died' (pid gone), never a release
+        SERVER.server_close()
         PIDFILE.unlink(missing_ok=True)
         PORTFILE.unlink(missing_ok=True)
 
@@ -331,3 +511,17 @@ def stop() -> dict:
     PIDFILE.unlink(missing_ok=True)
     PORTFILE.unlink(missing_ok=True)
     return {"stopped": True, "method": method, "pid": pid}
+
+
+if __name__ == "__main__":  # render child: python -m app.dashboard.server --run-job JOB_ID
+    if len(sys.argv) != 3 or sys.argv[1] != "--run-job" or not jobs.JOB_ID.fullmatch(sys.argv[2]):
+        sys.exit("usage: python -m app.dashboard.server --run-job JOB_ID")
+    _job = _load(sys.argv[2])
+    if _job is None or _job["state"] != "running":
+        sys.exit(f"job {sys.argv[2]} is not a begun job")
+    _job["pid"] = os.getpid()  # the record now follows this process: a crash shows as 'died'
+    jobs._write(_job)
+    try:
+        _run_job(_job)
+    except jobs.Cancelled:
+        sys.exit(4)

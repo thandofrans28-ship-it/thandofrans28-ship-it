@@ -33,6 +33,7 @@ from app.audio.analysis import analyse, gated_loudness, k_weighting_sos
 from app.composers import synth, theory
 from app.engines import ambient, presets
 from app.core import dsp
+from app.core.jobs import Cancelled
 from app.core.io import ROOT, dump_json, git_commit, sha256, software_versions
 from app.export import export
 from app.mastering.master import quality_gate
@@ -54,7 +55,7 @@ MODES = {
                "drop": set(), "movement_s": (150, 200), "xfade_s": 8.0, "fade_in_s": 6.0, "fade_out_s": 15.0,
                "profile": "background", "reverb_scale": 1.0, "presets_min": [15, 30, 60, 90, 120]},
 }
-class LongformCancelled(RuntimeError):
+class LongformCancelled(Cancelled):
     """The render was cancelled between movements; the partial FLAC and a CANCELLED manifest remain."""
 
 
@@ -174,11 +175,11 @@ def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: flo
     return mv
 
 
-def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
+def render_movement(mode: str, mv: dict, timbre: str, should_stop=None) -> np.ndarray:
     c = compose_movement(mode, mv)
     pr = theory.PRESETS[mv["style"]]
     return synth.render(c, SR, mv["seed"], pr["reverb"] * MODES[mode]["reverb_scale"], pr.get("lofi", False),
-                        timbre=timbre, keep_stems=False)["mix"]
+                        timbre=timbre, keep_stems=False, should_stop=should_stop)["mix"]
 
 
 def compose_movement(mode: str, mv: dict) -> "theory.Composition":
@@ -239,8 +240,8 @@ def _glide_width(x: np.ndarray, delta_db: float, xf: int) -> np.ndarray:
 def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1", out_root: Path | None = None,
                      mp3: bool = True, progress=print, job: str | None = None, cancel=None,
                      continuity: bool = True, bed: str | None = None, bed_lu_below: float = 8.0,
-                     harmony: str = "fresh", width_glide: bool = False) -> dict:
-    """cancel: optional threading.Event; checked between movements. On cancel the partial FLAC is kept,
+                     harmony: str = "fresh", width_glide: bool = False, stage=None) -> dict:
+    """cancel: optional threading.Event; checked between movements and inside each movement's render. On cancel the partial FLAC is kept,
     marked CANCELLED in its manifest, and LongformCancelled is raised.
     width_glide (experiment): each movement starts at the previous movement's stereo width (side/mid) and
     glides to its own over WIDTH_GLIDE_S, so a join has no width step and no movement is narrowed for good."""
@@ -254,6 +255,7 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
         raise ValueError(f"harmony must be one of {sorted(HARMONY)}")
     m = MODES[mode]
     prof = m["profile"]
+    st = stage or (lambda name, fraction=None: None)  # real stage + fraction of samples actually written
     t0 = time.time()
     job = job or f"longform-{mode}-{int(minutes)}min-s{seed}"
     rel = (out_root or ROOT) / "releases" / job
@@ -274,6 +276,7 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
         while written < total:
             if cancel is not None and cancel.is_set():
                 break
+            st("rendering", written / total)
             remaining = total - written - (len(carry) if carry is not None else 0)
             lo, hi = m["movement_s"]
             want = float(np.random.default_rng([seed, i, 13]).uniform(lo, hi))
@@ -282,7 +285,10 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
             # overshoots by 40 s and is trimmed to the exact duration under the closing fade.
             mv = plan_movement(mode, seed, i, prev, remaining / SR + m["xfade_s"] + 40.0 if last else want,
                                continuity=continuity, last=last, harmony=harmony)
-            x = render_movement(mode, mv, timbre)
+            try:  # the flag is also polled inside the render: a movement takes minutes on a laptop
+                x = render_movement(mode, mv, timbre, should_stop=cancel.is_set if cancel is not None else None)
+            except Cancelled:
+                break
             mv["width_db"] = round(_width_db(x), 2)
             if width_glide and prev is not None:
                 x = _glide_width(x, prev["width_db"] - mv["width_db"], xf)
@@ -320,11 +326,15 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
                 break
     render_s = time.time() - t0
     if cancel is not None and cancel.is_set() and written < total:
+        if written == 0:
+            final.unlink(missing_ok=True)  # nothing rendered: an empty FLAC is only clutter in the library
         dump_json(rel / "manifest.json", {"job": job, "engine": "longform", "mode": mode, "status": "CANCELLED",
                                           "release_ready": False, "written_s": round(written / SR, 1),
                                           "minutes_requested": minutes, "seed": seed, "movements": movements})
-        progress(f"cancelled after {written / SR / 60:.1f} min; partial file kept as {final.name}")
+        progress(f"cancelled after {written / SR / 60:.1f} min; "
+                 + (f"partial file kept as {final.name}" if written else "no audio written, no file kept"))
         raise LongformCancelled(job)
+    st("qa", 1.0)
     progress("QA: analysing the full file (streaming)")
     qa = analyse(final, SR, minutes * 60, ignore_head_s=fade_in_s, ignore_tail_s=fade_out_s)
     gate = quality_gate(qa, "sleep" if prof == "sleep" else "background")
@@ -335,6 +345,7 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
     steps = boundary_levels(final, boundaries)
     files = {"master_flac": final.name, "deep_audit": "audit.json"}
     if mp3:
+        st("encoding")
         tags = {"title": f"{mode.title()} {minutes:.0f} min", "artist": "AUDIOFORGE (procedural)",
                 "comment": f"seed {seed}; long-form {mode}; {len(movements)} movements", "software": f"AUDIOFORGE {VERSION}"}
         mp = export.export_mp3(final, rel / f"{job}.mp3", bitrate="192k", tags=tags)  # 8 h at 192k is ~690 MB

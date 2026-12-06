@@ -264,11 +264,11 @@ def test_failed_candidate_does_not_kill_the_job(tmp_path, monkeypatch):
     calls = {"n": 0}
     real = pipeline._render_candidate
 
-    def flaky(p, seed, path, settings):
+    def flaky(p, seed, path, settings, **kw):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("synthetic failure")
-        return real(p, seed, path, settings)
+        return real(p, seed, path, settings, **kw)
 
     monkeypatch.setattr(pipeline, "_render_candidate", flaky)
     m = produce({"engine": "noise", "preset": "brown", "duration": 6, "seed": 1, "variations": 2,

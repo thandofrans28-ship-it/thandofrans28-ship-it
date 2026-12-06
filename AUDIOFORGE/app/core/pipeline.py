@@ -19,6 +19,7 @@ from app.audio import audio_audit
 from app.audio.analysis import analyse, spectral_fingerprint, variation
 from app.composers import synth, theory
 from app.core import rights
+from app.core.jobs import Cancelled
 from app.core.io import ROOT, dump_json, git_commit, sha256, software_versions, write_wav
 from app.engines import ambient, game, presets
 from app.export import export
@@ -129,8 +130,11 @@ def _refine(p: dict, gate: dict) -> list[str]:
 
 
 def produce(brief: dict, settings: dict | None = None, out_root: Path | None = None,
-            progress=None) -> dict:
-    """Run the full pipeline for one brief. Returns the release manifest."""
+            progress=None, cancel=None, stage=None) -> dict:
+    """Run the full pipeline for one brief. Returns the release manifest.
+    cancel: optional Event-like (.is_set()), checked before every candidate and before packaging; on cancel
+    jobs.Cancelled is raised and no release folder or manifest is written.
+    stage(name, fraction=None): optional callback with the real stage (rendering, mastering, qa, encoding, packaging)."""
     settings = settings or load_settings()
     t0 = time.time()
     p = plan(brief)
@@ -142,9 +146,21 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
     work = out_root / "production" / ENGINE_DIR[p["engine"]] / job
     rel = out_root / "releases" / job
     work.mkdir(parents=True, exist_ok=True)
-    say = progress or (lambda m: None)
+    def say(msg):  # a plain function, so it can carry check/stage even when progress is print or a method
+        if progress:
+            progress(msg)
+    st = stage or (lambda name, fraction=None: None)
+
+    def check():
+        if cancel is not None and cancel.is_set():
+            log({"event": "cancelled", "job": job})
+            raise Cancelled(job)
+    say.check, say.stage = check, st  # carried to the engine helpers with the progress callback
+    say.stop = cancel.is_set if cancel is not None else None  # polled inside a music render
     log({"event": "start", "job": job, "plan": p})
+    check()
     if p["engine"] == "game":
+        st("rendering")
         manifest = _produce_game(p, job, work, rel, settings, prof, say)
     else:
         manifest = _produce_track(p, job, work, rel, settings, prof, profiles, say)
@@ -155,7 +171,7 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
     return manifest
 
 
-def _render_candidate(p, seed, path, settings):
+def _render_candidate(p, seed, path, settings, should_stop=None):
     sr = p["sample_rate"]
     if p["engine"] == "music":
         comp = theory.compose(p["style"], seed, p["duration"], loop=p["loop"])
@@ -163,7 +179,7 @@ def _render_candidate(p, seed, path, settings):
         r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False),
                          air_db=settings["music"].get("air_db", 0.0),
                          open_arrangement=settings["music"].get("open_arrangement", False),
-                         timbre=settings["music"].get("timbre", "v1"), loop=p["loop"])
+                         timbre=settings["music"].get("timbre", "v1"), loop=p["loop"], should_stop=should_stop)
         write_wav(path, r["mix"], sr, 32)
         return {"composition": comp, "stems": r["stems"], "settings": {
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),
@@ -194,12 +210,17 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         batch = []
         for i in range(p["variations"]):
             seed = p["seed"] * 1000 + attempts * 100 + i
+            say.check()
+            done = (attempts * p["variations"] + i) / (p["variations"] * (max_retries + 1))
+            say.stage("rendering", done)
             say(f"attempt {attempts + 1}: rendering candidate {i + 1}/{p['variations']} (seed {seed})")
             raw = work / f"cand-{seed}-raw.wav"
             mst = work / f"cand-{seed}.wav"
             try:
-                r = _render_candidate(p, seed, raw, settings)
+                r = _render_candidate(p, seed, raw, settings, should_stop=say.stop)
+                say.stage("mastering")
                 m = master(raw, mst, p["profile"], p["bit_depth"])
+                say.stage("qa")
                 qa = analyse(mst, p["sample_rate"], None, loop=p["loop"], **_fades(p, settings))
                 gate = quality_gate(qa, p["profile"], intentional_transients=transient)
                 fp = spectral_fingerprint(mst)
@@ -211,6 +232,8 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
                 sc = _score(qa, gate, prof, nov, extra)
                 batch.append({"seed": seed, "raw": raw, "master": mst, "qa": qa, "gate": gate, "fp": fp,
                               "novelty": round(nov, 3), "score": sc, "mastering": m, **r})
+            except Cancelled:
+                raise
             except Exception as e:  # noqa: BLE001 - a failed candidate must not kill the job
                 log({"event": "candidate_error", "job": job, "seed": seed, "error": repr(e)})
                 batch.append({"seed": seed, "error": repr(e), "score": -1e9, "gate": {"passed": False,
@@ -230,6 +253,8 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
     if best is None:
         return {"job": job, "release_ready": False, "status": "FAILED_QA", "candidates": summary,
                 "refinements": refinements, "engine": p["engine"]}
+    say.check()
+    say.stage("encoding")
     say(f"selected seed {best['seed']} (score {best['score']}); packaging")
     rel.mkdir(parents=True, exist_ok=True)
     title = p["title"] or best.get("settings", {}).get("title") or _ambient_title(p, best["seed"])
@@ -264,6 +289,7 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         video = visuals.render_video(final, rel / "artwork.png", rel / f"{slug}.mp4", best["seed"], cap)
         if video.get("ok"):
             files["video"] = f"{slug}.mp4"
+    say.stage("qa")
     layer_notes = [l.get("synthetic_note") for l in best.get("settings", {}).get("layers", []) if l.get("synthetic_note")]
     audit = rights.audit(p["assets"], p["engine"], layer_notes)
     final_qa = analyse(final, p["sample_rate"], None, loop=p["loop"], **_fades(p, settings))
@@ -311,6 +337,7 @@ def _produce_game(p, job, work, rel, settings, prof, say):
         best = None
         for i in range(p["variations"]):
             seed = p["seed"] * 1000 + i
+            say.check()
             say(f"{name}: variant {i + 1}/{p['variations']}")
             raw, mst = work / f"{name}-{seed}-raw.wav", work / f"{name}-{seed}.wav"
             write_wav(raw, game.make(name, sr, seed, variant=(i + 0.5) / p["variations"]), sr, 32)

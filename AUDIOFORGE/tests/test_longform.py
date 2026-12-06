@@ -78,6 +78,25 @@ def test_cancel_keeps_a_cancelled_manifest_and_raises(tmp_path):
     assert saved["status"] == "CANCELLED" and saved["release_ready"] is False
 
 
+def test_cancel_stops_inside_a_movement_render(tmp_path):
+    """Live test 2026-12-06: a cancel waited 1 min 53 s for the movement to finish. The flag is now polled
+    inside synth.render, so a cancel set mid-movement stops it before any audio of that movement is written."""
+    class Flag:  # becomes set on its 3rd poll: after the between-movement check, inside the first render
+        n = 0
+
+        def is_set(self):
+            self.n += 1
+            return self.n >= 3
+    f = Flag()
+    with pytest.raises(longform.LongformCancelled):
+        longform.produce_longform("work", 5, out_root=tmp_path, mp3=False, progress=lambda s: None, cancel=f,
+                                  job="cy")
+    saved = json.loads((tmp_path / "releases" / "cy" / "manifest.json").read_text(encoding="utf-8"))
+    assert saved["written_s"] == 0 and saved["movements"] == [] and saved["release_ready"] is False
+    # audio inventory 2026-12-06 found three 0-byte FLACs from such cancels; none is left now
+    assert not list((tmp_path / "releases" / "cy").glob("*.flac"))
+
+
 @pytest.mark.parametrize("body,ok", [
     ({"mode": "sleep", "minutes": 480}, True), ({"mode": "dining", "minutes": 15, "timbre": "v1"}, True),
     ({"mode": "party", "minutes": 30}, False), ({"mode": "sleep", "minutes": 0}, False),

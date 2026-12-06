@@ -7,6 +7,78 @@ Last full audit: 2026-12-06 15:00–15:30 SAST, by the Claude Code session on Th
 
 Run the integrity check with `.venv\Scripts\python.exe scripts\vault_check.py`. It verifies the Obsidian copy and every commit hash named in this file.
 
+## 0. Overhaul, 2026-12-06 evening (17:00–21:30 SAST)
+
+Newest section. Where it disagrees with sections 1–8 below, this section wins.
+
+### Playback (fixed, browser-tested)
+
+Root causes, fix and the full test table: `reports/playback-acceptance-2026-12-06.md`. Summary:
+
+- Media is served with HTTP Range (206, 416, HEAD) over keep-alive; one persistent `<audio>` element
+  survives tab changes.
+- Tested in the built-in browser: 20 s track to the end and auto-next; pause and resume; all 9 tabs clicked
+  while playing; seek; 30 min, 60 min, 60 min FLAC and 8 h files start in 0.1–0.6 s and seek in under 0.8 s;
+  a missing file shows "file not found on disk (404)".
+- **Open:** 2 of 6 starts of the 8 h file took 9–11 s before `loadstart`. Not reproduced since.
+  Hypothesis, not verified: the browser's connection pool was full.
+
+### Jobs and cancel (fixed, live-tested)
+
+| Bug found | Evidence | Fix | Measured after |
+|---|---|---|---|
+| Cancel took 1 min 53 s | Flag read only between movements; a movement renders for 136 s | `synth.render` polls the flag before every note, for long-form and music candidates | Live cancel 0.5 s (long-form); unit test for music |
+| A job stayed "running" for ever and the worker thread died | `PermissionError [WinError 5]` from `os.replace` while a reader held the file | Retry the replace (150 × 20 ms); worker survives any job error | Tests `test_dashboard_media.py` |
+| API took 2.7–15 s during a render | Render ran in the server process | Render runs in a child process at below-normal priority | `/api/jobs` median 0.062 s, `/api/health` 0.012 s, media read 0.031 s, during a render |
+| First submit took 12.9 s | Cold import of `app.core.longform` (scipy) | Import warmed at server start | First submit 0.08 s after a restart (20:57) |
+| Cancelled jobs left 0-byte FLACs | Audio inventory: 3 empty files (`longform-study-10min-s33/34/35`) | A cancel with nothing written deletes the empty file | Unit test; the 3 old files are kept and listed |
+
+States: queued, running, done, failed, cancelled, died. A duplicate submit returns 409.
+
+### Genre engine
+
+- New presets: house, deep house, tech house, Afro house, gqom, UK garage 2-step. Drum kits with congas and
+  a low tom, 16th-note swing, genre bass patterns. Taxonomy of 22 genres in `app/composers/genres.py`;
+  vault note Genre Taxonomy.
+- Support status is computed from the library, never typed by hand (`/api/genres`, dashboard Genres tab).
+  "Tested" means 3 seeds rendered and passed QA plus a groove test. It does **not** mean anyone listened.
+  Nothing is Production-ready until Thando approves a demo.
+- Demo results (20:32–21:07, 60 s, 2 candidates each, seeds 1–3, log `logs/genre-demos.log`):
+  **18 of 18 release-ready, every QA gate passed.** `/api/genres` now reports house, deep house, tech house,
+  Afro house, gqom and UKG 2-step as **Tested**. Amapiano has a preset but no demo yet (Experimental).
+  The older mood presets are Partial or Experimental (fewer than 3 seeds).
+
+### Noise engine, tested on its own (21:27–21:33)
+
+Four presets × seeds 1–2, 120 s seamless loops, 2 candidates each (`logs/noise-acceptance.log`).
+**8 of 8 release-ready, every gate passed.** Each takes about 40 s.
+
+| Preset | LUFS | True peak (dBTP) | LRA (LU) | Loop join ratio (limit 1.5) | Loop level step (dB) |
+|---|---|---|---|---|---|
+| white | −26.0 | −16.8 / −17.2 | 0.04 | 0.56 / 0.53 | 0.01 / 0.08 |
+| pink | −26.0 | −15.2 / −15.1 | 0.07 | 0.78 / 0.59 | 0.08 / 0.18 |
+| brown | −26.0 | −11.0 / −12.1 | 0.30 | **1.00** / 0.41 | 0.51 / 0.54 |
+| soft pink | −26.0 | −14.0 / −14.8 | 0.41–0.46 | 0.55 / 0.44 | 0.11 / 0.17 |
+
+Brown seed 1 has the largest join ratio (1.00): it passes, but it is the one to listen to at the loop point.
+
+### Audio inventory
+
+`reports/audio-inventory.md`, written by `scripts/audio_inventory.py` from the files themselves:
+595 files, 28.8 GB at 21:35, after the genre demos and noise runs. Three problems, all 0-byte FLACs from
+cancelled test runs (cause fixed, see the jobs table; the files are kept and listed). **None of it is backed
+up off this laptop.**
+
+### Obsidian
+
+Real vault `C:\Users\thand\Obsidian\ThandoVault`, registered and open in Obsidian. AudioForge folder:
+58 notes, 219/219 links resolved, 0 broken, 0 orphans. Full audit: `AUDIOFORGE_OBSIDIAN_AUDIT.md`.
+
+### Voice
+
+`C:\dev\_later\free-repos\VoiceStudio` audited, not installed: `reports/voice-repo-audit-2026-12-06.md`.
+Default weights are CC-BY-NC (non-commercial). `voice-data/` is git-ignored. Nothing was recorded or sent.
+
 ## 1. Project state
 
 | Item | Value | How verified |
@@ -159,7 +231,7 @@ Every render started by `app.cli produce`, `app.cli longform`, `app.cli demo`, `
 - `python -m app.cli jobs` lists every job with free RAM and disk.
 - The dashboard section "All jobs on this machine" shows the same list.
 - A job whose process is gone shows as **died**, never as running.
-- Cancel with `python -m app.cli jobs --cancel ID` or the dashboard button. Long-form jobs stop between movements.
+- Cancel with `python -m app.cli jobs --cancel ID` or the dashboard button. Long-form jobs stop within about a second, inside a movement (section 0; earlier they stopped only between movements).
 - A second heavy job is refused while one runs, and none starts with less than 3 GB of memory headroom. On Windows, headroom is the remaining commit charge: RAM plus page file. `AUDIOFORGE_ALLOW_PARALLEL=1` overrides both.
 - **Correction (same session):** the first version required 1.5 GB of free *physical* RAM. With nothing rendering the laptop has only 0.7-0.9 GB free, so that rule would have blocked every render, and renders do complete at that level (they page). A process fails when commit runs out (7.4 GB headroom here), not when physical RAM is low. The 3 GB limit is twice the largest measured render peak, 1.57 GB RSS.
 - Jobs started before this change, such as the dining A/B, are not in the registry.
@@ -187,8 +259,19 @@ The core engine needs no agent and no network.
 4. **P3**: after listening, wire the approved per-mode settings into the long-form defaults (one map plus a pinning test). Test width glide on sleep and study.
 5. **P6 (partly done)**: minimum age and guardian consent verified for DistroKid and Amuse; YouTube's gen-AI disclosure scope verified (vault `Eligibility and AI Disclosure 2026-12-06`). Still open: payout routes, fees and prices to South Africa, and the other distributors' AI rules. Firecrawl's free daily credits ran out; use the browser pane.
 
+Added by the overhaul (section 0), in order:
+
+6. (Done 21:33) Noise engine acceptance: 8 of 8 pass, section 0.
+7. Automation from the dashboard: batch, album (P4) and preset runs, with metadata.
+8. Render speed: additive pad synthesis is 102 s of a 136 s movement.
+9. Commercial research gaps: payout routes and fees to South Africa; other distributors' AI rules.
+10. Explain or reproduce the 9–11 s start of the 8 h file.
+
 ## 8. Decisions only Thando can make
 
+- Listen to the 18 genre demos (house, deep house, tech house, Afro house, gqom, UKG). A genre becomes
+  Production-ready only after that.
+- Install VoiceStudio or not; if yes, accept non-commercial weights or pick a commercially licensed model.
 - Listen to the A/B renders and choose a default per mode.
 - Choose a backup location for 20 GB of audio.
 - Choose a distributor, after the open research gaps close.
