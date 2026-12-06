@@ -1,0 +1,29 @@
+[
+  {
+    "seed": 11,
+    "variant": "base",
+    "gate": true,
+    "lufs": -30.19,
+    "lra": 5.59,
+    "silent_s": 28.8,
+    "realtime_factor": 1.42,
+    "boundaries": 6,
+    "w3": {
+      "combined": 43.3,
+      "level": 50.5,
+      "centroid": 34.0,
+      "low": 45.5,
+      "width": 60.7,
+      "chroma": 19.3
+    },
+    "w15": {
+      "combined": 40.6,
+      "level": 39.2,
+      "centroid": 47.8,
+      "low": 40.4,
+      "width": 73.9,
+      "chroma": 43.9
+    },
+    "minutes": 20.0
+  }
+]

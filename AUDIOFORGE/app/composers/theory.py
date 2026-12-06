@@ -194,11 +194,16 @@ def develop(motif, rng, how: str):
 def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: int | None = None,
             key_root: int | None = None, scale: str | None = None, tempo: float | None = None,
             loop: bool = False, open_start: bool = False, open_end: bool = False,
-            progression: list[int] | None = None) -> Composition:
+            progression: list[int] | None = None, variation: dict | None = None) -> Composition:
     """loop=True: no intro/outro (a loop's end must flow back into its start at the same energy).
     open_start / open_end: drop only the intro / only the outro (inner movements of a long-form piece).
     progression: scale degrees to use instead of a fresh progression (long-form harmonic carry-over);
-    the random draws still happen, so everything else is what the same seed gives without it."""
+    the random draws still happen, so everything else is what the same seed gives without it.
+    variation (long-form experiments; None = unchanged output, no extra random draws):
+      voicing_shift: semitones added to the pad voicing window (other inversions), mel_shift: semitones
+      added to the melody register, b_key_shift: B sections (not the last section) move to key+shift,
+      b_progression: scale degrees for B sections (not the last section), same length as the progression;
+      b_fresh_seed: draw such a B progression from this seed."""
     if style not in PRESETS:
         raise ValueError(f"unknown style {style!r}; choose from {sorted(PRESETS)}")
     pr = PRESETS[style]
@@ -232,18 +237,29 @@ def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: 
     comp = Composition(title=title, style=style, tempo=tempo, key_root=key_root, scale=scale, progression=prog,
                        progression_roman=[ROMAN[d] for d in prog], sections=sections, motif=motif_a,
                        roles=dict(pr["roles"]), swing=pr["swing"])
-    _write_parts(comp, rng, pr, motif_a, motif_b)
+    var = dict(variation or {})
+    if "b_fresh_seed" in var:  # a different progression of the same length for B sections
+        brng = np.random.default_rng(var.pop("b_fresh_seed"))
+        for _ in range(20):
+            var["b_progression"] = make_progression(brng, prog_len)
+            if var["b_progression"] != prog:
+                break
+    _write_parts(comp, rng, pr, motif_a, motif_b, var)
     return comp
 
 
-def _write_parts(c: Composition, rng, pr, motif_a, motif_b):
-    root = 48 + c.key_root
-    mel_pool = scale_pitches(c.key_root, c.scale, 62, 86)
+def _write_parts(c: Composition, rng, pr, motif_a, motif_b, var: dict):
+    vs, ms = int(var.get("voicing_shift", 0)), int(var.get("mel_shift", 0))
     bar = 0
     prev_voicing = None
     bpc = pr["bars_per_chord"]
     has = set(c.roles)
-    for sec, nbars in c.sections:
+    for si, (sec, nbars) in enumerate(c.sections):
+        moved = sec.startswith("B") and si < len(c.sections) - 1  # never the section that meets the join
+        kr = (c.key_root + int(var.get("b_key_shift", 0))) % 12 if moved else c.key_root
+        root = 48 + kr
+        mel_pool = scale_pitches(kr, c.scale, 62 + ms, 86 + ms)
+        prog = var["b_progression"] if moved and var.get("b_progression") else c.progression
         energy = {"intro": 0.4, "A": 0.7, "B": 0.85, "break": 0.45, "A2": 0.8, "B2": 0.95, "outro": 0.4}.get(sec, 0.7)
         motif = motif_b if sec.startswith("B") else motif_a
         plan = ["repeat", "transpose", "repeat", "cadence"] if not sec.startswith("B") else \
@@ -252,11 +268,11 @@ def _write_parts(c: Composition, rng, pr, motif_a, motif_b):
         last_pitch = None
         for b in range(nbars):
             beat0 = (bar + b) * c.beats_per_bar
-            deg = c.progression[((b // bpc) % len(c.progression))]
+            deg = prog[((b // bpc) % len(prog))]
             tones = chord_tones(root, c.scale, deg, pr["sevenths"])
             # pad / chords
             if b % bpc == 0:
-                v = voice_lead(prev_voicing, tones)
+                v = voice_lead(prev_voicing, tones, 52 + vs, 74 + vs)
                 prev_voicing = v
                 for p in v:
                     c.notes.append(Note(beat0, 4.0 * bpc, p, 0.45 + 0.2 * energy, "pad"))

@@ -70,10 +70,9 @@ def moving_mean_same(x: np.ndarray, win: int) -> np.ndarray:
     n = len(x)
     s = np.concatenate([[0.0], np.cumsum(x, dtype=np.float64)])
     o = (win - 1) // 2
-    i = np.arange(n)
-    hi = np.minimum(i + o, n - 1) + 1
-    lo = np.clip(i + o - win + 1, 0, n)
-    return (s[hi] - s[lo]) / win
+    # out[i] = s[min(i+o+1, n)] - s[max(i+o+1-win, 0)]: pad s so both ends are plain slices (no fancy indexing)
+    a = np.concatenate([np.zeros(win), s, np.full(o, s[-1])])
+    return (a[o + 1 + win:o + 1 + win + n] - a[o + 1:o + 1 + n]) / win
 
 
 def analyse(path: Path, expected_sr: int | None = None, expected_duration: float | None = None,
@@ -106,7 +105,8 @@ def analyse(path: Path, expected_sr: int | None = None, expected_duration: float
             last = x[-int(0.05 * sr):].copy() if len(x) >= int(0.05 * sr) else x.copy()
             n_total += len(x)
             peak = max(peak, float(np.abs(x).max()))
-            up = signal.resample_poly(x, 4, 1, axis=0)
+            # float32 cuts the cost of the 4x polyphase filter; reported TP (0.01 dB) unchanged on demo files, pinned in tests
+            up = signal.resample_poly(x.astype(np.float32), 4, 1, axis=0)
             tp = max(tp, float(np.abs(up).max()))
             ssum += x.sum(axis=0)
             sq += (x ** 2).sum(axis=0)

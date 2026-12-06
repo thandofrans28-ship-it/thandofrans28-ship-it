@@ -20,7 +20,9 @@ import transition_probe as tp  # noqa: E402
 from verify_renders import verify  # noqa: E402
 
 VARIANTS = {"base": {}, "carry": {"harmony": "carry"}, "carry70": {"harmony": "carry70"},
-            "carryhold": {"harmony": "carryhold"}}
+            "carryhold": {"harmony": "carryhold"},
+            **{v: {"harmony": v} for v in ("hold_voicing", "hold_develop", "hold_modulate", "hold_bsection")},
+            "width": {"width_glide": True}, "carryhold_width": {"harmony": "carryhold", "width_glide": True}}
 FEATS = ("combined", "level", "centroid", "low", "width", "chroma")
 
 

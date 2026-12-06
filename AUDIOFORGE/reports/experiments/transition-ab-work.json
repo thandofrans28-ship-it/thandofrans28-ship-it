@@ -322,5 +322,32 @@
       "chroma": 50.2
     },
     "minutes": 20.0
+  },
+  {
+    "seed": 11,
+    "variant": "hold_voicing",
+    "gate": true,
+    "lufs": -20.01,
+    "lra": 2.55,
+    "silent_s": 1.0,
+    "realtime_factor": 2.97,
+    "boundaries": 6,
+    "w3": {
+      "combined": 15.0,
+      "level": 17.3,
+      "centroid": 39.5,
+      "low": 52.6,
+      "width": 61.1,
+      "chroma": 42.5
+    },
+    "w15": {
+      "combined": 0.5,
+      "level": 0.7,
+      "centroid": 42.2,
+      "low": 26.8,
+      "width": 94.1,
+      "chroma": 69.4
+    },
+    "minutes": 20.0
   }
 ]

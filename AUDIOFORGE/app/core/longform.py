@@ -111,8 +111,14 @@ STYLE_KEEP_P = 0.7    # continuity: chance a movement keeps the previous movemen
 TEMPO_DRIFT_BPM = 3   # continuity: max tempo change between neighbouring movements
 # harmony: "fresh" = every movement writes its own chord progression (the original engine);
 # "carry"/"carry70" = a movement reuses the previous progression (scale degrees) with probability HARMONY[...]
-HARMONY = {"fresh": 0.0, "carry": 1.0, "carry70": 0.7, "carryhold": 1.0}
-HOLD_KEY = {"carryhold"}  # also keep the previous key at every join (experiment)
+# "carryhold" also keeps the key at every join. hold_* are carryhold plus one variation each (experiments,
+# session 6): voicing = pad voicing window moved per movement (other inversions); develop = melody register
+# moved and sometimes one layer (arp/drums/bass) left out per movement; modulate = B sections in the
+# subdominant key in half the movements; bsection = B sections get their own progression. The section that
+# meets a join is never changed, so joins keep carryhold's continuity.
+HARMONY = {"fresh": 0.0, "carry": 1.0, "carry70": 0.7, "carryhold": 1.0, "hold_voicing": 1.0,
+           "hold_develop": 1.0, "hold_modulate": 1.0, "hold_bsection": 1.0}
+HOLD_KEY = {"carryhold", "hold_voicing", "hold_develop", "hold_modulate", "hold_bsection"}
 
 
 def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: float, continuity: bool = True,
@@ -150,18 +156,39 @@ def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: flo
     hrng = np.random.default_rng([seed, i, 6153])  # own stream: "fresh" plans are unchanged
     if prev is not None and prev.get("prog_degrees") and hrng.uniform() < HARMONY[harmony]:
         mv["progression_in"] = list(prev["prog_degrees"])
+    var = {}
+    if harmony == "hold_voicing":
+        var["voicing_shift"] = int(hrng.choice([-5, -2, 0, 3, 5]))
+    elif harmony == "hold_develop":
+        var["mel_shift"] = int(hrng.choice([-5, 0, 5]))
+        if hrng.uniform() < 0.35:
+            mv["thin"] = [str(hrng.choice(["arp", "drums", "bass"]))]
+    elif harmony == "hold_modulate" and hrng.uniform() < 0.5:
+        var["b_key_shift"] = 5
+    elif harmony == "hold_bsection":
+        var["b_fresh_seed"] = int(hrng.integers(1, 2 ** 31 - 1))
+    if var:
+        mv["variation"] = var
     return mv
 
 
 def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
+    c = compose_movement(mode, mv)
+    pr = theory.PRESETS[mv["style"]]
+    return synth.render(c, SR, mv["seed"], pr["reverb"] * MODES[mode]["reverb_scale"], pr.get("lofi", False),
+                        timbre=timbre, keep_stems=False)["mix"]
+
+
+def compose_movement(mode: str, mv: dict) -> "theory.Composition":
+    """The notes render_movement plays (no audio); also fills mv's title/key/progression fields."""
     m = MODES[mode]
     c = theory.compose(mv["style"], mv["seed"], mv["target_s"], key_root=mv["key_root"], scale=mv["scale"],
                        tempo=mv["tempo"], open_start=mv.get("open_start", False), open_end=mv.get("open_end", False),
-                       progression=mv.get("progression_in"))
+                       progression=mv.get("progression_in"), variation=mv.get("variation"))
     rng = np.random.default_rng([mv["seed"], 77])
     kept = []
     for n in c.notes:
-        if n.track in m["drop"]:
+        if n.track in m["drop"] or n.track in mv.get("thin", ()):
             continue
         if n.track == "melody":
             if rng.uniform() > m["melody_keep"]:
@@ -169,20 +196,42 @@ def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
             n.vel *= m["melody_vel"]
         kept.append(n)
     c.notes = kept
-    pr = theory.PRESETS[mv["style"]]
     mv.update(title=c.title, tempo=c.tempo, key=c.key_name(), progression=c.progression_roman,
               prog_degrees=list(c.progression),
               sections=c.sections, notes=len(kept))
-    return synth.render(c, SR, mv["seed"], pr["reverb"] * m["reverb_scale"], pr.get("lofi", False),
-                        timbre=timbre, keep_stems=False)["mix"]
+    return c
+
+
+WIDTH_GLIDE_S = 60.0     # after the crossfade
+WIDTH_GLIDE_MAX_DB = 6.0  # never move side by more than this
+
+
+def _width_db(x: np.ndarray) -> float:
+    """Side/mid power ratio in dB, ignoring the first and last 10 s (crossfade regions)."""
+    y = x[10 * SR:-10 * SR] if len(x) > 40 * SR else x
+    mid, side = (y[:, 0] + y[:, 1]) / 2, (y[:, 0] - y[:, 1]) / 2
+    return float(10 * np.log10((side ** 2).mean() + 1e-20) - 10 * np.log10((mid ** 2).mean() + 1e-20))
+
+
+def _glide_width(x: np.ndarray, delta_db: float, xf: int) -> np.ndarray:
+    """Scale the side signal by delta_db at the start, easing back to 1 over xf + WIDTH_GLIDE_S."""
+    delta_db = float(np.clip(delta_db, -WIDTH_GLIDE_MAX_DB, WIDTH_GLIDE_MAX_DB))
+    n = min(len(x), xf + int(WIDTH_GLIDE_S * SR))
+    g = np.ones(len(x))
+    ramp = 0.5 * (1 + np.cos(np.linspace(0, np.pi, n)))  # 1 -> 0, smooth
+    g[:n] = 10 ** (delta_db * ramp / 20)
+    mid, side = (x[:, 0] + x[:, 1]) / 2, (x[:, 0] - x[:, 1]) / 2 * g
+    return np.stack([mid + side, mid - side], axis=1).astype(x.dtype)
 
 
 def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1", out_root: Path | None = None,
                      mp3: bool = True, progress=print, job: str | None = None, cancel=None,
                      continuity: bool = True, bed: str | None = None, bed_lu_below: float = 8.0,
-                     harmony: str = "fresh") -> dict:
+                     harmony: str = "fresh", width_glide: bool = False) -> dict:
     """cancel: optional threading.Event; checked between movements. On cancel the partial FLAC is kept,
-    marked CANCELLED in its manifest, and LongformCancelled is raised."""
+    marked CANCELLED in its manifest, and LongformCancelled is raised.
+    width_glide (experiment): each movement starts at the previous movement's stereo width (side/mid) and
+    glides to its own over WIDTH_GLIDE_S, so a join has no width step and no movement is narrowed for good."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {sorted(MODES)}")
     if not 1 <= minutes <= 720:
@@ -222,6 +271,9 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
             mv = plan_movement(mode, seed, i, prev, remaining / SR + m["xfade_s"] + 40.0 if last else want,
                                continuity=continuity, last=last, harmony=harmony)
             x = render_movement(mode, mv, timbre)
+            mv["width_db"] = round(_width_db(x), 2)
+            if width_glide and prev is not None:
+                x = _glide_width(x, prev["width_db"] - mv["width_db"], xf)
             lufs = loudness_lufs(x)
             g_db = target_db - lufs if np.isfinite(lufs) else 0.0
             tp = true_peak(x) * dsp.db_to_amp(g_db)
@@ -281,7 +333,7 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
         "job": job, "title": f"{mode.title()} · {minutes:g} min", "engine": "longform", "mode": mode,
         "minutes_requested": minutes,
         "duration_s": qa["duration_s"], "duration_exact": abs(qa["duration_s"] - minutes * 60) < 0.05,
-        "seed": seed, "timbre": timbre, "continuity": continuity, "harmony": harmony,
+        "seed": seed, "timbre": timbre, "continuity": continuity, "harmony": harmony, "width_glide": width_glide,
         "bed": {"preset": bed, "lu_below_music": bed_lu_below, "layers": BEDS[bed]} if bed else None, "profile": "sleep" if prof == "sleep" else "background",
         "target_lufs": target_db, "movements": movements, "boundaries_s": boundaries,
         "boundary_level_steps_db": steps, "max_boundary_step_db": max(steps) if steps else 0.0,
