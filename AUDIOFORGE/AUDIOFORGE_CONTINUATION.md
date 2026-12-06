@@ -17,10 +17,13 @@ session. Facts here were true when written; verify before building on them.
     join level steps ~2.3 -> ~1.0 dB, but joins still rank ~90th percentile of abruptness. Not solved.
   - Optional ambient bed (`--bed`, sleep/noise presets only); fades clamped to 25 % of short pieces.
   - QA click detector: O(n*w) convolution replaced by an exact cumulative-sum mean (equality test pinned).
-- Running when this was written: re-render of the full collection, `scripts/render_demo_collection.py`
-  (log `logs/demo-collection.log`, after the "=== re-render" line). Sleep 480 min uses bed `sleep_brown_rain`.
-  Each long-form job is verified from the actual file (`scripts/verify_renders.py`). If the log does not end in
-  "collection: done", rerun missing jobs (`--long-only` skips the short demos).
+- Demo collection complete (2026-12-06 04:45, log ends "collection: done"). All nine in `releases/demo-*`,
+  all AWAITING_HUMAN_APPROVAL, gates PASS, each long-form verified from the file (`scripts/verify_renders.py`).
+  8 h sleep (v2, continuity, bed `sleep_brown_rain`): 28800.0 s exact, PCM_24, -29.33 LUFS, TP -15.86 dBTP,
+  silence only in the 5.7 s fade-in and 20.5 s fade-out, MP3 matches, max join step 1.19 dB, but join
+  abruptness median percentile 97 (joins still the most detectable moments). Render 4 h 35 min (1.78x
+  realtime) + QA 40 min + verify 30 min, peak RAM 1.32 GB. 8 h is feasible on the laptop, overnight only.
+- No background jobs running for AUDIOFORGE.
 
 ## What exists (code locations)
 
