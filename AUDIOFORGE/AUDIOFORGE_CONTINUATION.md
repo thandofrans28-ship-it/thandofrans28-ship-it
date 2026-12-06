@@ -51,6 +51,29 @@ chroma; fair null at 3 s and 15 s) and `scripts/transition_ab.py MODE MIN VARIAN
 - Not done: dining/study A/B, sleep key-change frequency, width matching, QA speed.
 - No background jobs running for AUDIOFORGE at the end of session 5.
 
+## Session 6: continuity vs variety, width glide, operational audit (2026-12-06)
+
+Operational state, jobs, audio inventory, results tables and known issues now live in
+`AUDIOFORGE_SYSTEM_STATUS.md`, the authoritative report; read it first. Vault: start at
+`00 - Command Centre/AudioForge Index`. Sync and verify with `scripts/vault_check.py --sync`.
+
+- Code in `d5936e0`:
+  - `scripts/variety_probe.py`;
+  - harmony options hold_voicing, hold_develop, hold_modulate and hold_bsection;
+  - `produce_longform(width_glide=True)`;
+  - QA speed (float32 true peak; 30-min analyse 104 s → 73 s under load, numbers identical).
+- Results so far:
+  - **F (hold_bsection)** keeps carryhold's join continuity and brings back near-base chord variety (work).
+  - **D (hold_develop)** worsens joins (a whole-movement layer drop), so it needs thinning only inside movements.
+  - **Width glide** cuts the max join width step from 5–10.5 dB to 2–4.8 dB without narrowing the mix.
+  - Study: carry/carryhold join score 67 → 28. Sleep joins were never abrupt (≈ 50).
+- This session, after the audit:
+  - `scripts/vault_check.py` (check plus safe `--sync`, tests);
+  - `scripts/width_probe.py`;
+  - `free_agent` now keeps the question when `--file` is given;
+  - three Haiku research reports, reviewed and spot-checked, are in vault `01 - Research/*2026-12-06`.
+- Dining A/B was still rendering at session end, unless the status file says otherwise.
+
 ## What exists (code locations)
 
 | Capability | Where | Notes |
@@ -74,13 +97,17 @@ chroma; fair null at 3 s and 15 s) and `scripts/transition_ab.py MODE MIN VARIAN
 
 1. **Listen** (Thando): the demo collection, and the A/B pairs in Next Actions. Then decide v1 vs v2 timbre.
    v2 promotion needs your listening verdict on at least 3 styles (decision rule in vault Technical Decisions).
-2. Transitions (see Session 5). Listen first: `benchmarks/runs/transition-ab/releases/tab-work-20-s22-base`
-   vs `-carry` vs `-carryhold` (same seed; listen to 2-3 joins, `boundaries_s` in each manifest, and judge
-   whether carryhold is too samey). Then, one at a time: key change *inside* a movement instead of at the
-   join (keeps variety, keeps carryhold's join); per-movement width matching (scale side to the previous
-   movement's side/mid); repeat the A/B for dining and study. Do not change the default without listening.
-3. QA of an 8 h file is slow: `resample_poly` 4x true peak is ~47 % of analyse() time. Options: float32
-   blocks, or a cheaper inter-sample peak estimate validated against the current numbers.
+2. Transitions (sessions 5–6):
+   - Listen to `benchmarks/runs/transition-ab/releases/tab-work-20-s22-{base,carryhold,hold_bsection,carryhold_width}`.
+     Use the same seed, 2–3 joins each (`boundaries_s` in the manifest). Is carryhold too samey after 10–15 min?
+     Does base sound stitched?
+   - Then build a listening pack of short excerpts around the joins.
+   - Next code steps:
+     - fix hold_develop (thin only away from joins);
+     - run F on study and dining;
+     - a persistent job registry (system status, issue 1).
+   - Do not change a default without listening.
+3. QA speed: float32 true peak landed in `d5936e0`. Benchmark render, encode and analyse on an idle CPU.
 4. Gate gap: the `background` profile passed a study file with 81 s of silence (22.8 s at the start); only
    the sleep profile checks silence. Decide a sourced or explicitly product-defined rule (e.g. no silent run
    > 2 s in the body of music) before adding it; `verify_renders.py` reports silent runs meanwhile.
@@ -108,9 +135,11 @@ chroma; fair null at 3 s and 15 s) and `scripts/transition_ab.py MODE MIN VARIAN
 
 ## Resume checklist
 
-1. `git status -sb; git log --oneline -5` in `C:\dev\thandofrans28-ship-it`.
-2. `gh pr checks 7`.
-3. Read `logs/demo-collection.log` and the newest `releases/*/manifest.json`.
+1. Read `AUDIOFORGE_SYSTEM_STATUS.md`, then re-check its job table against reality: running processes,
+   file mtimes and log rows. A log file existing does not prove that a job is running.
+2. `git status -sb; git log --oneline -5` in `C:\dev\thandofrans28-ship-it`; `gh pr checks 7`.
+3. `.\.venv\Scripts\python.exe scripts\vault_check.py` must print `VAULT OK`.
 4. `.\.venv\Scripts\python.exe -m pytest -q` (run in the background; ~5 min).
 5. Before any commit: `py -3.12 scripts\check_no_personal_data.py; if ($LASTEXITCODE -ne 0) { exit 1 }`.
-6. Update this file and the vault dashboard at the end of the session.
+6. At the end of the session, update this file and `AUDIOFORGE_SYSTEM_STATUS.md`. Then run
+   `scripts\vault_check.py --sync` and confirm it prints `VAULT OK`.

@@ -195,13 +195,20 @@ def ask(prompt: str, max_tokens: int = 5000, timeout: float = 180) -> dict:  # G
     raise RuntimeError("all permitted free routes failed (no paid fallback): " + "; ".join(errors))
 
 
+def build_prompt(question: str | None, file_text: str | None) -> str:
+    """Question first, then the file. Before 2026-12-06 --file silently dropped the question."""
+    if not (question or file_text):
+        raise SystemExit("give a prompt, --file, or both")
+    return "\n\n".join(p for p in (question, file_text) if p)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="free_agent")
     ap.add_argument("prompt", nargs="?")
     ap.add_argument("--file")
     ap.add_argument("--max-tokens", type=int, default=5000)
     a = ap.parse_args(argv)
-    prompt = open(a.file, encoding="utf-8").read() if a.file else a.prompt
+    prompt = build_prompt(a.prompt, open(a.file, encoding="utf-8").read() if a.file else None)
     r = ask(prompt, a.max_tokens)
     print(f"[{r['route']} · {r['seconds']} s · {r['cost_kind']} · {r['usage']}]\n{r['text']}")
 

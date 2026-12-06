@@ -21,7 +21,8 @@ on Thando's laptop (a 3.15 alpha). The laptop has no discrete GPU and 7.7 GB RAM
 ## Rules that never bend
 - R0 extra spend. No paid API, paid model, paid fallback. OmniRoute auto-combos can
   fall back to paid tiers (README), so only routes in `config/free-model-registry.json`
-  with `verified_free: true` may be called — currently none.
+  with `verified_free: true` may be called (2026-12-06: Gemini 3.5 Flash-Lite and Nemotron :free;
+  second opinions only, never a gate).
 - Every external asset must be in `config/asset-registry.json` as APPROVED before use;
   every dependency in `config/dependency-register.json`. UNVERIFIED = blocked.
 - Synthetic sounds are labelled synthetic (whale-like, bird-like). No artist imitation,

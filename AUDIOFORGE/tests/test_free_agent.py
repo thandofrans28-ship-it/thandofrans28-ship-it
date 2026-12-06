@@ -92,3 +92,11 @@ def test_registry_routes_carry_class_and_cost_header_kind():
         assert r["status"] in ("VERIFIED_FREE", "PAID", "UNKNOWN") and r["provider"] and r["served_model"]
         assert r["cost_header"] in ("authoritative", "list_price_estimate")
     assert all(c["status"] == "UNKNOWN" for c in reg["candidates_not_yet_verified"])
+
+
+def test_build_prompt_keeps_question_with_file():
+    assert fa.build_prompt("Review this.", "code") == "Review this.\n\ncode"
+    assert fa.build_prompt(None, "code") == "code"
+    assert fa.build_prompt("q", None) == "q"
+    with pytest.raises(SystemExit):
+        fa.build_prompt(None, None)

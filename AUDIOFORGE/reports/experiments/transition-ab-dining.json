@@ -1,0 +1,56 @@
+[
+  {
+    "seed": 11,
+    "variant": "base",
+    "gate": true,
+    "lufs": -20.01,
+    "lra": 2.1,
+    "silent_s": 1.1,
+    "realtime_factor": 3.97,
+    "boundaries": 6,
+    "w3": {
+      "combined": 39.8,
+      "level": 26.0,
+      "centroid": 21.5,
+      "low": 76.9,
+      "width": 47.6,
+      "chroma": 34.1
+    },
+    "w15": {
+      "combined": 0.2,
+      "level": 0.2,
+      "centroid": 12.5,
+      "low": 43.3,
+      "width": 96.0,
+      "chroma": 100.0
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 11,
+    "variant": "carry",
+    "gate": true,
+    "lufs": -20.01,
+    "lra": 2.09,
+    "silent_s": 1.1,
+    "realtime_factor": 7.12,
+    "boundaries": 6,
+    "w3": {
+      "combined": 25.7,
+      "level": 30.5,
+      "centroid": 15.2,
+      "low": 83.2,
+      "width": 32.2,
+      "chroma": 34.7
+    },
+    "w15": {
+      "combined": 0.0,
+      "level": 0.2,
+      "centroid": 4.3,
+      "low": 44.2,
+      "width": 95.9,
+      "chroma": 76.9
+    },
+    "minutes": 20.0
+  }
+]

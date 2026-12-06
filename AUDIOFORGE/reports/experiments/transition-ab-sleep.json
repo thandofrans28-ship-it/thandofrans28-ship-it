@@ -25,5 +25,140 @@
       "chroma": 43.9
     },
     "minutes": 20.0
+  },
+  {
+    "seed": 11,
+    "variant": "carry",
+    "gate": true,
+    "lufs": -30.17,
+    "lra": 4.39,
+    "silent_s": 30.6,
+    "realtime_factor": 0.68,
+    "boundaries": 6,
+    "w3": {
+      "combined": 65.1,
+      "level": 45.2,
+      "centroid": 69.9,
+      "low": 41.0,
+      "width": 66.4,
+      "chroma": 30.3
+    },
+    "w15": {
+      "combined": 48.4,
+      "level": 57.2,
+      "centroid": 77.2,
+      "low": 37.7,
+      "width": 54.7,
+      "chroma": 19.0
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 11,
+    "variant": "carryhold",
+    "gate": true,
+    "lufs": -30.17,
+    "lra": 4.4,
+    "silent_s": 30.7,
+    "realtime_factor": 1.02,
+    "boundaries": 6,
+    "w3": {
+      "combined": 32.6,
+      "level": 47.3,
+      "centroid": 71.0,
+      "low": 30.5,
+      "width": 75.5,
+      "chroma": 18.2
+    },
+    "w15": {
+      "combined": 51.1,
+      "level": 56.7,
+      "centroid": 60.3,
+      "low": 46.4,
+      "width": 63.8,
+      "chroma": 6.7
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 22,
+    "variant": "base",
+    "gate": true,
+    "lufs": -30.11,
+    "lra": 5.02,
+    "silent_s": 30.1,
+    "realtime_factor": 1.25,
+    "boundaries": 7,
+    "w3": {
+      "combined": 32.5,
+      "level": 38.4,
+      "centroid": 79.3,
+      "low": 57.0,
+      "width": 55.4,
+      "chroma": 58.8
+    },
+    "w15": {
+      "combined": 54.5,
+      "level": 32.1,
+      "centroid": 80.3,
+      "low": 56.5,
+      "width": 63.9,
+      "chroma": 36.1
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 22,
+    "variant": "carry",
+    "gate": true,
+    "lufs": -30.12,
+    "lra": 4.52,
+    "silent_s": 28.9,
+    "realtime_factor": 1.15,
+    "boundaries": 7,
+    "w3": {
+      "combined": 33.1,
+      "level": 24.5,
+      "centroid": 50.2,
+      "low": 62.8,
+      "width": 61.0,
+      "chroma": 41.2
+    },
+    "w15": {
+      "combined": 53.5,
+      "level": 47.8,
+      "centroid": 77.6,
+      "low": 56.2,
+      "width": 68.2,
+      "chroma": 43.1
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 22,
+    "variant": "carryhold",
+    "gate": true,
+    "lufs": -30.11,
+    "lra": 4.46,
+    "silent_s": 28.2,
+    "realtime_factor": 1.28,
+    "boundaries": 7,
+    "w3": {
+      "combined": 34.4,
+      "level": 25.7,
+      "centroid": 21.4,
+      "low": 62.8,
+      "width": 61.3,
+      "chroma": 22.6
+    },
+    "w15": {
+      "combined": 48.2,
+      "level": 47.8,
+      "centroid": 41.5,
+      "low": 55.9,
+      "width": 72.6,
+      "chroma": 43.5
+    },
+    "minutes": 20.0
   }
 ]

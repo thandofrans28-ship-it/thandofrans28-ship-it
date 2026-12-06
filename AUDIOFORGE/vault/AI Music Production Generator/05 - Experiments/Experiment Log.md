@@ -79,3 +79,44 @@ Decision: continuity on by default (better on every measure, no regression). Not
 | carryhold | **0.99** | **50.2** | pass | 1.89-2.6 |
 
 carry fixes same-key joins (percentile 100 → 20-74); joins with a key change stay at 100 until the key is held as well (carryhold). carry70 only looks better through luck in which joins it skipped. Cost of carryhold: one key and one progression for the whole piece. Not promoted; needs listening. Next outlier: stereo width (~96 percentile in every variant): each movement has a constant width, 1-4 dB apart (side/mid), with side 14-19 dB below mid.
+
+## Session 6 (2026-12-06): harmonic continuity vs musical variety
+
+All renders below are 20 min with timbre v1. Every one passed its profile gate. The join score is the median percentile among windows ≥ 60 s from any join, at the 15 s scale (50 = no more abrupt than elsewhere). Data:
+- `reports/experiments/transition-ab-{work,sleep,study}.json`
+- `variety-work.jsonl`, `variety-sleep-study.jsonl`
+- `width-work.jsonl`
+
+The full tables are in [[System Status]] section 4.
+
+**E8: harmony strategies C–F on carryhold** (work, seeds 11/22/33). Each strategy is a separate option. None changes the section that meets a join.
+
+| Strategy | Join combined / chroma | Distinct chords | Harmony repeat share |
+|---|---|---|---|
+| carryhold (A) | 1.0 / 50.2 | 8 | 0.94 |
+| C hold_voicing | 1.2 / 54.6 | 8 | 0.89 |
+| D hold_develop | **16.0** / 55.3 | 8 | 0.78 |
+| E hold_modulate | 1.0 / 32.7 | 13 | 0.81 |
+| F hold_bsection | 1.8 / 20.2 | 12 | **0.67** |
+| base | 9.4 / 98.1 | 14 | 0.25 |
+
+- **F** keeps carryhold's joins and restores near-base chord variety. It is the best balance measured, pending listening.
+- **D** gives the most texture and dynamics variety, but the join score gets worse. Cause: a layer dropped for a whole movement makes the texture jump at the crossfade.
+- **C** changes voicings, which the pitch-class metrics cannot see. Only listening can judge it.
+
+**E9: modes evaluated separately.** These rows use the 2-seed A/B renders, not the demo files.
+
+- **Sleep:** combined ≈ 50 for every variant, so sleep joins were never more abrupt than the rest. Carryhold halves join chroma (25 vs 40), and harmony repeats rise only to 0.46.
+- **Study:** carry and carryhold cut the combined join score from 67 to 28. Carryhold also keeps more new melody late in the track (21 vs 14 four-grams/min).
+- **Dining:** rendering at the time of writing.
+
+**E10: stereo width glide** (work, 3 seeds).
+
+| | Max join width step | Median join width step | Median width | Mono loss |
+|---|---|---|---|---|
+| without glide | 5.0–10.5 dB | 1.7–2.9 dB | as before | −0.1 to −0.2 dB |
+| with glide | 2.0–4.8 dB | 0.4–1.4 dB | ≤ 0.9 dB narrower | unchanged |
+
+The glide removes the outliers without narrowing the mix. It is a candidate default, pending listening.
+
+**E11: free-model check.** The Gemini 3.5 Flash-Lite route reviewed `scripts/vault_check.py` in 20 s at cost 0. It found 1 valid bug (`[[Note.md]]`), which was fixed. That reply also exposed a `free_agent` bug: `--file` dropped the question. Fixed, with a test.
