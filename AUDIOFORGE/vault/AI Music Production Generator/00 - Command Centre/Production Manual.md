@@ -15,8 +15,9 @@ The laptop has an i5-1135G7, 7.7 GB RAM and no discrete GPU.
 
 - **One heavy render at a time.** On 2026-12-06, two parallel 20-min renders left only 0.8 GB RAM free.
 - Light work can run beside a render: research, documentation, analysis scripts.
-- Check free RAM before starting a render:
-  `[math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB,2)` (GB).
+- Check memory before starting a render: `python -m app.cli jobs` shows memory headroom, free physical RAM, disk and every running job.
+  - Renders start only with ≥ 3 GB headroom (twice the 1.57 GB peak measured on 2026-12-06), and never beside another render.
+  - Low physical RAM (0.7–0.9 GB is normal here) only slows renders through paging.
 - Generated audio is git-ignored. It is **not backed up** anywhere else yet.
 
 ## Commands

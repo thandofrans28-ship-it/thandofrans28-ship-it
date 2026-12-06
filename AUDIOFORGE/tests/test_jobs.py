@@ -13,7 +13,7 @@ from app.core import jobs
 def tmp_registry(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "JOBS_DIR", tmp_path / "jobs")
     monkeypatch.delenv("AUDIOFORGE_ALLOW_PARALLEL", raising=False)
-    monkeypatch.setattr(jobs, "free_ram_gb", lambda: 4.0)
+    monkeypatch.setattr(jobs, "memory_gb", lambda: {"free_ram": 0.7, "headroom": 7.6})
 
 
 def test_run_records_done_progress_and_failure():
@@ -42,9 +42,9 @@ def test_second_heavy_job_refused_light_allowed_and_override():
             del os.environ["AUDIOFORGE_ALLOW_PARALLEL"]
 
 
-def test_low_ram_refuses_heavy(monkeypatch):
-    monkeypatch.setattr(jobs, "free_ram_gb", lambda: 0.8)
-    with pytest.raises(jobs.Busy, match="RAM"):
+def test_low_headroom_refuses_heavy_low_physical_ram_alone_does_not(monkeypatch):
+    monkeypatch.setattr(jobs, "memory_gb", lambda: {"free_ram": 0.7, "headroom": 2.0})
+    with pytest.raises(jobs.Busy, match="headroom"):
         jobs.start("longform", {})
 
 

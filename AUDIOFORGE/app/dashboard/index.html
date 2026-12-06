@@ -151,7 +151,7 @@ document.addEventListener("click", async (e) => {
 const ago = (t) => t ? `${Math.round((Date.now() / 1000 - t) / 60)} min ago` : "";
 async function refreshSystem() {
   const s = await j("/api/system"), r = s.resources;
-  $("sysres").innerHTML = `RAM free: <b>${r.free_ram_gb ?? "?"} GB</b> (renders need ≥ ${r.min_free_ram_gb_for_render}) · disk free: ${r.disk_free_gb} GB`;
+  $("sysres").innerHTML = `memory headroom: <b>${r.memory_headroom_gb ?? "?"} GB</b> (renders need ≥ ${r.min_headroom_gb_for_render}) · physical RAM free: ${r.free_ram_gb ?? "?"} GB · disk free: ${r.disk_free_gb} GB`;
   $("sysjobs").innerHTML = s.jobs.length ? s.jobs.map((x) => `<div class="card"><b>${esc(x.title)}</b> · <span class="pill ${x.state==="done"?"ok":["failed","died"].includes(x.state)?"bad":""}">${esc(x.state)}</span>
     <span class="meta">pid ${x.pid} · started ${ago(x.started)} · updated ${ago(x.updated)}${x.cancel_requested ? " · cancel requested" : ""}</span>
     <pre>${esc((x.progress || []).slice(-3).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${(x.outputs || []).length ? "\noutput: " + esc(x.outputs.join(", ")) : ""}</pre>

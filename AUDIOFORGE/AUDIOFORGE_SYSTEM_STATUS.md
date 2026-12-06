@@ -157,7 +157,8 @@ Every render started by `app.cli produce`, `app.cli longform`, `app.cli demo`, `
 - The dashboard section "All jobs on this machine" shows the same list.
 - A job whose process is gone shows as **died**, never as running.
 - Cancel with `python -m app.cli jobs --cancel ID` or the dashboard button. Long-form jobs stop between movements.
-- A second heavy job is refused while one runs, and none starts below 1.5 GB of free RAM. `AUDIOFORGE_ALLOW_PARALLEL=1` overrides both.
+- A second heavy job is refused while one runs, and none starts with less than 3 GB of memory headroom. On Windows, headroom is the remaining commit charge: RAM plus page file. `AUDIOFORGE_ALLOW_PARALLEL=1` overrides both.
+- **Correction (same session):** the first version required 1.5 GB of free *physical* RAM. With nothing rendering the laptop has only 0.7-0.9 GB free, so that rule would have blocked every render, and renders do complete at that level (they page). A process fails when commit runs out (7.4 GB headroom here), not when physical RAM is low. The 3 GB limit is twice the largest measured render peak, 1.57 GB RSS.
 - Jobs started before this change, such as the dining A/B, are not in the registry.
 
 ## 6. Agents actually used this session

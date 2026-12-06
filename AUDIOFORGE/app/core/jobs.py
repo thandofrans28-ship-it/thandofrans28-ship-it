@@ -5,7 +5,12 @@ process can list every job, see real progress and request cancellation. A job wh
 "running" but whose process no longer exists is reported as "died", never as running.
 
 Heavy jobs (renders) take a single-machine lock: a second heavy job is refused while one is alive, and
-none starts below MIN_FREE_GB of free RAM. Set AUDIOFORGE_ALLOW_PARALLEL=1 to override both.
+none starts with less than MIN_HEADROOM_GB of memory headroom. Set AUDIOFORGE_ALLOW_PARALLEL=1 to override both.
+
+Headroom is what a new allocation can actually get. On Windows that is the remaining commit charge
+(RAM + page file): a process fails when commit runs out, while low *physical* RAM only means paging.
+On the laptop (2026-12-06) idle physical RAM was 0.7-0.9 GB, yet renders completed; commit headroom
+was 7.6 GB. On Linux it is MemAvailable. Physical free RAM is still reported, as information.
 """
 from __future__ import annotations
 
@@ -22,7 +27,7 @@ from pathlib import Path
 from app.core.io import ROOT
 
 JOBS_DIR = ROOT / "logs" / "jobs"
-MIN_FREE_GB = 1.5   # measured 2026-12-06: two parallel 20-min renders left 0.8 GB free on the 7.7 GB laptop
+MIN_HEADROOM_GB = 3.0  # 2x the largest measured render peak (1.57 GB RSS, 20-min A/B renders, 2026-12-06)
 KEEP_PROGRESS = 50
 JOB_ID = re.compile(r"\d{8}-\d{6}-\d+-[a-z-]+(?:-\d+)?")
 
@@ -41,7 +46,8 @@ class CancelFlag:
         return self.path.exists()
 
 
-def free_ram_gb() -> float | None:
+def memory_gb() -> dict:
+    """{"free_ram": physical available, "headroom": what a new render can allocate} in GB (None if unknown)."""
     if sys.platform == "win32":
         class MS(ctypes.Structure):
             _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
@@ -51,14 +57,17 @@ def free_ram_gb() -> float | None:
                         ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
         m = MS()
         m.dwLength = ctypes.sizeof(MS)
-        return m.ullAvailPhys / 2**30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            return {"free_ram": m.ullAvailPhys / 2**30, "headroom": m.ullAvailPageFile / 2**30}
+        return {"free_ram": None, "headroom": None}
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
             if line.startswith("MemAvailable:"):
-                return int(line.split()[1]) / 2**20
+                gb = int(line.split()[1]) / 2**20
+                return {"free_ram": gb, "headroom": gb}
     except OSError:
         pass
-    return None
+    return {"free_ram": None, "headroom": None}
 
 
 def pid_alive(pid: int) -> bool:
@@ -81,9 +90,10 @@ def pid_alive(pid: int) -> bool:
 
 def resources() -> dict:
     d = shutil.disk_usage(ROOT)
-    ram = free_ram_gb()
-    return {"free_ram_gb": round(ram, 2) if ram is not None else None, "disk_free_gb": round(d.free / 2**30, 1),
-            "min_free_ram_gb_for_render": MIN_FREE_GB}
+    m = memory_gb()
+    r2 = lambda v: round(v, 2) if v is not None else None  # noqa: E731
+    return {"free_ram_gb": r2(m["free_ram"]), "memory_headroom_gb": r2(m["headroom"]),
+            "min_headroom_gb_for_render": MIN_HEADROOM_GB, "disk_free_gb": round(d.free / 2**30, 1)}
 
 
 def _write(job: dict) -> None:
@@ -126,9 +136,9 @@ def start(kind: str, args: dict, heavy: bool = True, title: str | None = None) -
         busy = running_heavy()
         if busy:
             raise Busy(f"heavy job {busy[0]['id']} ({busy[0]['kind']}) is still running; one render at a time")
-        ram = free_ram_gb()
-        if ram is not None and ram < MIN_FREE_GB:
-            raise Busy(f"only {ram:.2f} GB RAM free (< {MIN_FREE_GB} GB); not starting a render")
+        head = memory_gb()["headroom"]
+        if head is not None and head < MIN_HEADROOM_GB:
+            raise Busy(f"only {head:.2f} GB memory headroom (< {MIN_HEADROOM_GB} GB); not starting a render")
     now = time.time()
     base = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + f"-{os.getpid()}-{kind}"
     jid, n = base, 1
