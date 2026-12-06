@@ -12,6 +12,7 @@ Nothing here is a decision. Nothing is published, distributed or paid for withou
 
 Sources:
 - [[Distribution and Spotify 2026-12-06]]
+- [[Eligibility and AI Disclosure 2026-12-06]]
 - [[Audience and Monetisation 2026-12-06]]
 - [[Music Tools and Licences 2026-12-06]]
 

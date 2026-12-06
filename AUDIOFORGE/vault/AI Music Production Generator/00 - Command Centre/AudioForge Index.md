@@ -32,6 +32,7 @@ The two notes marked *mirror* are exact copies of files in the repository (`AUDI
 ## Research index
 - [[Music Tools and Licences 2026-12-06]]: free synths, DAWs, Python libraries and neural models, with code, weights and output licences kept separate.
 - [[Distribution and Spotify 2026-12-06]]: distributors, Spotify specifications, royalty threshold, artificial streaming, AI credits.
+- [[Eligibility and AI Disclosure 2026-12-06]]: distributor minimum age and guardian consent, Spotify functional audio, whether procedural music counts as gen AI (main-session checked).
 - [[Audience and Monetisation 2026-12-06]]: WhatsApp products, YouTube Partner Program, Spotify Discovery Mode and Marquee.
 - [[Music Generation Models]], [[Open Source Repositories]], [[AI Agent Research]], [[Competitor Landscape 2026-12]]
 - [[Distribution Research]], [[Monetisation Compliance]]: earlier research. The 2026-12-06 notes are newer.
