@@ -109,10 +109,14 @@ def true_peak(x: np.ndarray) -> float:
 
 STYLE_KEEP_P = 0.7    # continuity: chance a movement keeps the previous movement's style
 TEMPO_DRIFT_BPM = 3   # continuity: max tempo change between neighbouring movements
+# harmony: "fresh" = every movement writes its own chord progression (the original engine);
+# "carry"/"carry70" = a movement reuses the previous progression (scale degrees) with probability HARMONY[...]
+HARMONY = {"fresh": 0.0, "carry": 1.0, "carry70": 0.7, "carryhold": 1.0}
+HOLD_KEY = {"carryhold"}  # also keep the previous key at every join (experiment)
 
 
 def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: float, continuity: bool = True,
-                  last: bool = False) -> dict:
+                  last: bool = False, harmony: str = "fresh") -> dict:
     """Deterministic musical plan for movement i (seeded by the job seed and the index).
     continuity=True (default): style mostly carries over, tempo drifts by at most TEMPO_DRIFT_BPM, and only
     the first movement has an intro and only the last an outro, so joins do not dip in energy every few
@@ -130,6 +134,8 @@ def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: flo
     else:
         key = (prev["key_root"] + (7 if rng.uniform() < 0.5 else 5)) % 12 if rng.uniform() < 0.3 else prev["key_root"]
         scale = prev["scale"] if prev["scale"] in pr["scales"] else str(rng.choice(pr["scales"]))
+        if harmony in HOLD_KEY:  # after the draws, so the RNG stream matches the other variants
+            key = prev["key_root"]
     tempo = float(rng.integers(*m["tempo"])) if m["tempo"] else None
     mv = {"index": i, "style": style, "seed": int(rng.integers(1, 2 ** 31 - 1)), "key_root": key, "scale": scale,
           "tempo": tempo, "target_s": round(float(target_s), 1)}
@@ -141,13 +147,17 @@ def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: flo
             mv["tempo"] = float(np.clip(prev["tempo"] + crng.integers(-TEMPO_DRIFT_BPM, TEMPO_DRIFT_BPM + 1), lo, hi))
     if continuity:
         mv.update(open_start=prev is not None, open_end=not last)
+    hrng = np.random.default_rng([seed, i, 6153])  # own stream: "fresh" plans are unchanged
+    if prev is not None and prev.get("prog_degrees") and hrng.uniform() < HARMONY[harmony]:
+        mv["progression_in"] = list(prev["prog_degrees"])
     return mv
 
 
 def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
     m = MODES[mode]
     c = theory.compose(mv["style"], mv["seed"], mv["target_s"], key_root=mv["key_root"], scale=mv["scale"],
-                       tempo=mv["tempo"], open_start=mv.get("open_start", False), open_end=mv.get("open_end", False))
+                       tempo=mv["tempo"], open_start=mv.get("open_start", False), open_end=mv.get("open_end", False),
+                       progression=mv.get("progression_in"))
     rng = np.random.default_rng([mv["seed"], 77])
     kept = []
     for n in c.notes:
@@ -161,6 +171,7 @@ def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
     c.notes = kept
     pr = theory.PRESETS[mv["style"]]
     mv.update(title=c.title, tempo=c.tempo, key=c.key_name(), progression=c.progression_roman,
+              prog_degrees=list(c.progression),
               sections=c.sections, notes=len(kept))
     return synth.render(c, SR, mv["seed"], pr["reverb"] * m["reverb_scale"], pr.get("lofi", False),
                         timbre=timbre, keep_stems=False)["mix"]
@@ -168,7 +179,8 @@ def render_movement(mode: str, mv: dict, timbre: str) -> np.ndarray:
 
 def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1", out_root: Path | None = None,
                      mp3: bool = True, progress=print, job: str | None = None, cancel=None,
-                     continuity: bool = True, bed: str | None = None, bed_lu_below: float = 8.0) -> dict:
+                     continuity: bool = True, bed: str | None = None, bed_lu_below: float = 8.0,
+                     harmony: str = "fresh") -> dict:
     """cancel: optional threading.Event; checked between movements. On cancel the partial FLAC is kept,
     marked CANCELLED in its manifest, and LongformCancelled is raised."""
     if mode not in MODES:
@@ -177,6 +189,8 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
         raise ValueError("minutes must be between 1 and 720")
     if bed is not None and bed not in BEDS:
         raise ValueError(f"bed must be one of {sorted(BEDS)}")
+    if harmony not in HARMONY:
+        raise ValueError(f"harmony must be one of {sorted(HARMONY)}")
     m = MODES[mode]
     prof = m["profile"]
     t0 = time.time()
@@ -206,7 +220,7 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
             # compose() rounds to whole chord cycles (can fall ~half a cycle short), so the final movement
             # overshoots by 40 s and is trimmed to the exact duration under the closing fade.
             mv = plan_movement(mode, seed, i, prev, remaining / SR + m["xfade_s"] + 40.0 if last else want,
-                               continuity=continuity, last=last)
+                               continuity=continuity, last=last, harmony=harmony)
             x = render_movement(mode, mv, timbre)
             lufs = loudness_lufs(x)
             g_db = target_db - lufs if np.isfinite(lufs) else 0.0
@@ -267,7 +281,7 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
         "job": job, "title": f"{mode.title()} · {minutes:g} min", "engine": "longform", "mode": mode,
         "minutes_requested": minutes,
         "duration_s": qa["duration_s"], "duration_exact": abs(qa["duration_s"] - minutes * 60) < 0.05,
-        "seed": seed, "timbre": timbre, "continuity": continuity,
+        "seed": seed, "timbre": timbre, "continuity": continuity, "harmony": harmony,
         "bed": {"preset": bed, "lu_below_music": bed_lu_below, "layers": BEDS[bed]} if bed else None, "profile": "sleep" if prof == "sleep" else "background",
         "target_lufs": target_db, "movements": movements, "boundaries_s": boundaries,
         "boundary_level_steps_db": steps, "max_boundary_step_db": max(steps) if steps else 0.0,

@@ -63,3 +63,19 @@ Method note: candidate selection includes novelty against earlier releases, so r
 Decision: continuity on by default (better on every measure, no regression). Not solved: joins remain among the most abrupt seconds of each file. Full-length demos agree (study 95th, work 96th, dining 96th percentile).
 
 **E5: speed.** After the pad fix, v2 pads cost ~70 `np.sin` evaluations per sample per note; the 8 h sleep render fell to ~1.6x realtime. A per-note wavetable is exact to -92 dB and 7-11x faster on the saw bank (test pinned at -80 dB). QA: the click detector's O(n*w) convolution replaced by an exact cumulative-sum mean; a true-peak skip bound was tried and reverted (bound 2.24x, too loose to help music).
+## Session 5 (2026-12-06): transitions
+
+**Correction to E4 and the demo numbers.** The "join abruptness percentile" was biased: it ranked the max within ±20 s of a join against single seconds, and the max of 41 draws sits near the 98th percentile with no join at all. Fixed in `scripts/verify_renders.py` (join windows vs windows ≥ 60 s from any join), pinned by `tests/test_transition_metric.py`. Fair numbers for the demos at 3 s: study 22, work 17, dining 17, sleep 60. E4's continuity decision still stands (smaller level steps, lower LRA); its percentile column does not.
+
+**E6: what changes at a join** (`scripts/transition_probe.py`, `reports/experiments/transition-probe-w3.json` and `-w15.json`). At 15 s, level and spectrum change less at joins than elsewhere. Harmony (12-bin chroma) is the outlier: work 98, dining 86, study 73 percentile, even when style, key and scale stay the same. Cause: every movement writes a new chord progression. Sleep: level/low/width 68-76 percentile but under 1 dB, so it needs listening.
+
+**E7: harmony carry A/B** (`scripts/transition_ab.py`, `reports/experiments/transition-ab-work.json`; work, 20 min, v1, seeds 11/22/33, 18 joins). Chroma change at joins ÷ elsewhere, median of seeds:
+
+| Variant | Chroma ratio | Chroma pct (15 s) | Gates | LRA (LU) |
+|---|---|---|---|---|
+| base (fresh) | 1.91 | 98.1 | pass | 1.95-2.12 |
+| carry | 1.65 | 95.8 | pass | 1.94-2.59 |
+| carry70 | 1.14 | 82.1 | pass | 1.98-2.59 |
+| carryhold | **0.99** | **50.2** | pass | 1.89-2.6 |
+
+carry fixes same-key joins (percentile 100 → 20-74); joins with a key change stay at 100 until the key is held as well (carryhold). carry70 only looks better through luck in which joins it skipped. Cost of carryhold: one key and one progression for the whole piece. Not promoted; needs listening. Next outlier: stereo width (~96 percentile in every variant): each movement has a constant width, 1-4 dB apart (side/mid), with side 14-19 dB below mid.

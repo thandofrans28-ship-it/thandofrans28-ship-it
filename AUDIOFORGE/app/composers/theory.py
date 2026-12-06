@@ -193,9 +193,12 @@ def develop(motif, rng, how: str):
 
 def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: int | None = None,
             key_root: int | None = None, scale: str | None = None, tempo: float | None = None,
-            loop: bool = False, open_start: bool = False, open_end: bool = False) -> Composition:
+            loop: bool = False, open_start: bool = False, open_end: bool = False,
+            progression: list[int] | None = None) -> Composition:
     """loop=True: no intro/outro (a loop's end must flow back into its start at the same energy).
-    open_start / open_end: drop only the intro / only the outro (inner movements of a long-form piece)."""
+    open_start / open_end: drop only the intro / only the outro (inner movements of a long-form piece).
+    progression: scale degrees to use instead of a fresh progression (long-form harmonic carry-over);
+    the random draws still happen, so everything else is what the same seed gives without it."""
     if style not in PRESETS:
         raise ValueError(f"unknown style {style!r}; choose from {sorted(PRESETS)}")
     pr = PRESETS[style]
@@ -205,6 +208,9 @@ def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: 
     key_root = key_root if key_root is not None else int(rng.integers(0, 12))
     prog_len = 4 if rng.uniform() < 0.6 else 8
     prog = make_progression(rng, prog_len)
+    if progression:
+        prog = [int(d) for d in progression]
+        prog_len = len(prog)
     bpc = pr["bars_per_chord"]
     cycle = prog_len * bpc
     total_bars = bars_override or max(cycle, int(round(target_seconds * tempo / 60 / 4 / cycle)) * cycle)

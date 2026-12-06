@@ -8,22 +8,48 @@ session. Facts here were true when written; verify before building on them.
 - Branch `claude/audioforge-local-recovery`, draft PR #7 stacked on draft PR #6 (#6 untouched at `0e4ee76`).
   CI green on `f12c7fe`; re-check on the newest head.
 - Stable settings `stable-3` (v1 timbre). Rollback copies in `config/history/`. Long-form now also defaults to v1.
-- Tests: 180 pass locally, 0 fail, 0 skip (~11 min on the laptop while other renders run).
+- Tests: 185 pass locally, 0 fail (2026-12-06).
 - Session 4 found and fixed, by checking the actual rendered files:
   - v2 pad was a DC constant (silent after the high-pass): 22.8 s and 44.1 s silent stretches in the study demo.
     The first demo collection is invalid and kept only for the record in `releases/_superseded-padbug-2026-12-05/`.
   - Game loop failed its 3 dB join gate (8-10 dB): loops now start at the steadiest point of bar 1.
   - Long-form continuity rules (style kept p=0.7, tempo drift <=3 BPM, intro/outro only at the ends):
-    join level steps ~2.3 -> ~1.0 dB, but joins still rank ~90th percentile of abruptness. Not solved.
+    join level steps ~2.3 -> ~1.0 dB (the "~90th percentile" quoted then was the biased metric, see below).
   - Optional ambient bed (`--bed`, sleep/noise presets only); fades clamped to 25 % of short pieces.
   - QA click detector: O(n*w) convolution replaced by an exact cumulative-sum mean (equality test pinned).
 - Demo collection complete (2026-12-06 04:45, log ends "collection: done"). All nine in `releases/demo-*`,
   all AWAITING_HUMAN_APPROVAL, gates PASS, each long-form verified from the file (`scripts/verify_renders.py`).
   8 h sleep (v2, continuity, bed `sleep_brown_rain`): 28800.0 s exact, PCM_24, -29.33 LUFS, TP -15.86 dBTP,
-  silence only in the 5.7 s fade-in and 20.5 s fade-out, MP3 matches, max join step 1.19 dB, but join
-  abruptness median percentile 97 (joins still the most detectable moments). Render 4 h 35 min (1.78x
-  realtime) + QA 40 min + verify 30 min, peak RAM 1.32 GB. 8 h is feasible on the laptop, overnight only.
-- No background jobs running for AUDIOFORGE.
+  silence only in the 5.7 s fade-in and 20.5 s fade-out, MP3 matches, max join step 1.19 dB. Render 4 h
+  35 min (1.78x realtime) + QA 40 min + verify 30 min, peak RAM 1.32 GB. 8 h is feasible, overnight only.
+- **Correction (session 5, 2026-12-06): "joins rank ~90-97th percentile" was a metric artefact.** The old
+  score took the max within +-20 s of a join and ranked it against single seconds; the max of 41 draws sits
+  near the 98th percentile even with no join. `verify_renders.detectability` now ranks join windows against
+  windows >= 60 s from any join (pinned by `tests/test_transition_metric.py`). Fair numbers for the demos
+  (3 s scale): study 22, work 17, dining 17, sleep 60. Loudness and spectrum change *less* at joins than
+  elsewhere. Sleep at 15 s ranks 68-76 on level/low/width, but the steps are < 1 dB against a very static
+  baseline: a listening question, not a measured defect.
+
+## Session 5: transition investigation (2026-12-06)
+
+Tool: `scripts/transition_probe.py` (per-second level, centroid, low/mid/high bands, stereo width, 12-bin
+chroma; fair null at 3 s and 15 s) and `scripts/transition_ab.py MODE MIN VARIANTS SEEDS` (v1 renders into
+`benchmarks/runs/transition-ab`, results in `reports/experiments/transition-ab-MODE.json`).
+
+- At 15 s, **harmony (chroma) is the outlier** at joins: work 98, dining 86, study 73 percentile, boundary
+  change 1.2-1.9x the rest of the file, even at joins with the same style, key and scale. Cause: every
+  movement writes a new chord progression.
+- New option `produce_longform(harmony=...)` (default `"fresh"` = old output, bit-identical RNG streams):
+  `carry` reuses the previous movement's progression; `carry70` with p=0.7; `carryhold` also keeps the key.
+- Work, 20 min, seeds 11/22/33, 18 joins, all gates pass, LRA unchanged (1.9-2.6 LU). Chroma change at
+  joins / elsewhere (median of seeds): base 1.91x, carry 1.65x, carry70 1.14x (luck: it skipped some
+  key-change joins), **carryhold 0.99x** (joins indistinguishable in harmony, percentile 50).
+  carry fixes same-key joins (percentile 100 -> 20-74); key-change joins stay at 100 until the key is held.
+- Cost of carryhold: one key and one progression for the whole piece. Variety must be judged by ear.
+- After harmony, **stereo width** is the remaining outlier (~96th percentile in every variant): width is
+  constant inside a movement and differs 1-4 dB (side/mid) between movements; side sits 14-19 dB below mid.
+- Not done: dining/study A/B, sleep key-change frequency, width matching, QA speed.
+- No background jobs running for AUDIOFORGE at the end of session 5.
 
 ## What exists (code locations)
 
@@ -48,10 +74,11 @@ session. Facts here were true when written; verify before building on them.
 
 1. **Listen** (Thando): the demo collection, and the A/B pairs in Next Actions. Then decide v1 vs v2 timbre.
    v2 promotion needs your listening verdict on at least 3 styles (decision rule in vault Technical Decisions).
-2. Long-form joins are still detectable (scripts/longform_ab.py, verify_renders "abruptness percentile").
-   Hypotheses to test one at a time: shorter, downbeat-aligned crossfades for drum styles (10 s of two
-   unsynced grooves); carry the motif across movements; change style only at a key change. Measure with
-   the bed on and off.
+2. Transitions (see Session 5). Listen first: `benchmarks/runs/transition-ab/releases/tab-work-20-s22-base`
+   vs `-carry` vs `-carryhold` (same seed; listen to 2-3 joins, `boundaries_s` in each manifest, and judge
+   whether carryhold is too samey). Then, one at a time: key change *inside* a movement instead of at the
+   join (keeps variety, keeps carryhold's join); per-movement width matching (scale side to the previous
+   movement's side/mid); repeat the A/B for dining and study. Do not change the default without listening.
 3. QA of an 8 h file is slow: `resample_poly` 4x true peak is ~47 % of analyse() time. Options: float32
    blocks, or a cheaper inter-sample peak estimate validated against the current numbers.
 4. Gate gap: the `background` profile passed a study file with 81 s of silence (22.8 s at the start); only

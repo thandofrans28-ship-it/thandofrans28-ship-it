@@ -61,6 +61,16 @@ def envelope(path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 def boundary_detectability(path: Path, boundaries: list[float]) -> dict:
     lv, cen = envelope(path)
+    return detectability(lv, cen, boundaries)
+
+
+HALF_S, NULL_GAP_S = 20, 60
+
+
+def detectability(lv: np.ndarray, cen: np.ndarray, boundaries: list[float]) -> dict:
+    """abruptness_percentile: the boundary's +-20 s window max ranked against the same window max at every
+    point >= 60 s from a boundary (50 = no more abrupt than elsewhere). Until 2026-12-06 it was ranked
+    against single points, which puts even a boundary-free file near the 98th percentile (max of 41)."""
     w = int(WIN_S)
     n = len(lv)
     idx = np.arange(w, n - w)
@@ -70,19 +80,26 @@ def boundary_detectability(path: Path, boundaries: list[float]) -> dict:
     lc = np.log2(cen + 1)
     d_c = np.array([abs(lc[i:i + w].mean() - lc[i - w:i].mean()) for i in idx])
     score = d_lv / (np.median(d_lv) + 1e-9) + d_c / (np.median(d_c) + 1e-9)
+
+    def wmax(c):  # (value, second) of the highest score within +-HALF_S of second c
+        lo, hi = max(w, c - HALF_S), min(n - w, c + HALF_S + 1)
+        k = int(np.argmax(score[lo - w:hi - w])) + lo
+        return score[k - w], k
+
+    bs = [int(b) for b in boundaries]
+    null = np.array([wmax(c)[0] for c in range(w + HALF_S, n - w - HALF_S)
+                     if all(abs(c - b) >= NULL_GAP_S for b in bs)])
     rows = []
     for b in boundaries:
-        # crossfades span ~30 s; the most abrupt point within +-20 s of the nominal boundary
-        lo, hi = max(w, int(b) - 20), min(n - w, int(b) + 20)
-        if hi <= lo:
+        if not w + HALF_S <= int(b) < n - w - HALF_S:
             continue
-        k = int(np.argmax(score[lo - w:hi - w])) + lo
-        s = score[k - w]
+        s, k = wmax(int(b))
         rows.append({"boundary_s": b, "peak_at_s": k, "level_step_db": round(float(d_lv[k - w]), 2),
                      "centroid_step_oct": round(float(d_c[k - w]), 3),
-                     "abruptness_percentile": round(float((score < s).mean() * 100), 1)})
-    pct = [r["abruptness_percentile"] for r in rows]
+                     "abruptness_percentile": round(float((null < s).mean() * 100), 1) if len(null) else None})
+    pct = [r["abruptness_percentile"] for r in rows if r["abruptness_percentile"] is not None]
     return {"boundaries": rows, "median_percentile": float(np.median(pct)) if pct else None,
+            "null_windows": int(len(null)),
             "file_p95_level_step_db": round(float(np.percentile(d_lv, 95)), 2)}
 
 
