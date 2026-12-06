@@ -15,13 +15,15 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from app.core import longform  # noqa: E402
+from app.core import jobs, longform  # noqa: E402
 import transition_probe as tp  # noqa: E402
 from verify_renders import verify  # noqa: E402
 
 VARIANTS = {"base": {}, "carry": {"harmony": "carry"}, "carry70": {"harmony": "carry70"},
             "carryhold": {"harmony": "carryhold"},
-            **{v: {"harmony": v} for v in ("hold_voicing", "hold_develop", "hold_modulate", "hold_bsection")},
+            **{v: {"harmony": v} for v in ("hold_voicing", "hold_develop", "hold_develop_inner", "hold_modulate",
+                                           "hold_bsection")},
+            "hold_bsection_width": {"harmony": "hold_bsection", "width_glide": True},
             "width": {"width_glide": True}, "carryhold_width": {"harmony": "carryhold", "width_glide": True}}
 FEATS = ("combined", "level", "centroid", "low", "width", "chroma")
 
@@ -36,8 +38,12 @@ def main(argv):
             job = f"tab-{mode}-{int(minutes)}-s{seed}-{var}"
             rel = out / "releases" / job
             if not (rel / "manifest.json").exists():
-                longform.produce_longform(mode, minutes, seed=seed, out_root=out, mp3=False, job=job,
-                                          progress=lambda s: None, **VARIANTS[var])
+                with jobs.run("transition-ab", {"mode": mode, "minutes": minutes, "seed": seed, "variant": var},
+                              title=job) as j:
+                    longform.produce_longform(mode, minutes, seed=seed, out_root=out, mp3=False, job=job,
+                                              progress=lambda s: jobs.progress(j, s), cancel=jobs.CancelFlag(j),
+                                              **VARIANTS[var])
+                    j["outputs"] = [str(rel)]
             m = json.loads((rel / "manifest.json").read_text(encoding="utf-8"))
             v = verify(rel)
             row = {"seed": seed, "variant": var, "gate": m["quality_gate"]["passed"],

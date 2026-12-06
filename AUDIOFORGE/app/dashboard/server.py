@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from app.core import jobs
 from app.core.io import ROOT
 
 PIDFILE = ROOT / "logs" / "dashboard.pid"
@@ -41,25 +42,46 @@ def _worker():
             continue
         job["state"] = "running"
         job["started"] = time.time()
+        args = job.get("brief") or job.get("longform") or {"cycles": job.get("cycles")}
         try:
-            if job["kind"] == "produce":
-                m = produce(job["brief"], progress=lambda s: job["progress"].append(s))
-                job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"]}
-            elif job["kind"] == "longform":
-                from app.core.longform import produce_longform
-                lf = job["longform"]
-                m = produce_longform(lf["mode"], lf["minutes"], lf["seed"], lf["timbre"], bed=lf.get("bed"),
-                                     progress=lambda s: job["progress"].append(s), cancel=job["cancel"])
-                job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"],
-                                 "duration_s": m["duration_s"]}
-            else:
-                job["result"] = run_cycles(int(job["cycles"]))
+            # also registered in the shared job registry: visible to `app.cli jobs`, survives a restart,
+            # and refused (Busy) while another render runs anywhere on the machine
+            with jobs.run(job["kind"], args, title=f"dashboard #{job['id']} {job['kind']}") as reg:
+                job["registry_id"] = reg["id"]
+
+                def prog(s):
+                    job["progress"].append(s)
+                    jobs.progress(reg, s)
+                if job["kind"] == "produce":
+                    m = produce(job["brief"], progress=prog)
+                    job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"]}
+                elif job["kind"] == "longform":
+                    from app.core.longform import produce_longform
+                    lf = job["longform"]
+                    m = produce_longform(lf["mode"], lf["minutes"], lf["seed"], lf["timbre"], bed=lf.get("bed"),
+                                         progress=prog, cancel=_AnyCancel(job["cancel"], jobs.CancelFlag(reg)))
+                    job["result"] = {"job": m["job"], "status": m["status"], "release_ready": m["release_ready"],
+                                     "duration_s": m["duration_s"]}
+                else:
+                    job["result"] = run_cycles(int(job["cycles"]))
+                if isinstance(job["result"], dict) and job["result"].get("job"):
+                    reg["outputs"] = [f"releases/{job['result']['job']}"]
             job["state"] = "done"
         except Exception as e:  # noqa: BLE001
             job["state"] = "failed"
             job["error"] = repr(e)
             job["progress"].append(traceback.format_exc(limit=2))
         job["finished"] = time.time()
+
+
+class _AnyCancel:
+    """Cancelled from the dashboard button (Event) or from `app.cli jobs --cancel` (registry flag)."""
+
+    def __init__(self, *flags):
+        self.flags = flags
+
+    def is_set(self) -> bool:
+        return any(f.is_set() for f in self.flags)
 
 
 def _options():
@@ -163,6 +185,9 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/status":
             from app.integrations.status import report
             return self._send(200, report())
+        if path == "/api/system":
+            # every registered job on the machine (CLI, scripts, dashboard), dead processes shown as "died"
+            return self._send(200, {"resources": jobs.resources(), "jobs": jobs.list_jobs(30)})
         if path == "/api/health":
             return self._send(200, {"ok": True, "pid": os.getpid(), "queued": Q.qsize()})
         if path.startswith("/files/"):
@@ -180,6 +205,10 @@ class H(BaseHTTPRequestHandler):
             body = self._body()
         except json.JSONDecodeError:
             return self._send(400, {"error": "bad JSON"})
+        if path.startswith("/api/system/jobs/") and path.endswith("/cancel"):
+            jid = unquote(path.split("/")[4]) if len(path.split("/")) == 6 else ""
+            ok = bool(jobs.JOB_ID.fullmatch(jid)) and jobs.request_cancel(jid)
+            return self._send(200 if ok else 404, {"id": jid, "cancel_requested": ok})
         if path.startswith("/api/jobs/") and path.endswith("/cancel"):
             try:
                 jid = int(path.split("/")[3])

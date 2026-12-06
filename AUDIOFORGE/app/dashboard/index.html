@@ -74,6 +74,9 @@
       </form>
     </section>
     <section><h2>Jobs</h2><div id="jobs" class="meta">none yet</div></section>
+    <section><h2>All jobs on this machine</h2>
+      <p class="meta">From the shared registry: CLI, scripts and this dashboard. A job whose process has gone is shown as "died", never as running.</p>
+      <div id="sysres" class="meta"></div><div id="sysjobs" class="meta">loading…</div></section>
     <section><h2>Improvement</h2>
       <p class="meta">Runs one bounded experiment from config/improvement-policy.json against the benchmark briefs.</p>
       <button id="imp">Run 1 improvement cycle</button></section>
@@ -140,7 +143,22 @@ async function review(job, ok) {
   catch (e) { alert(e.message); }
 }
 function fileUrl(job, f) { return `/files/releases/${encodeURIComponent(job)}/${f.split("/").map(encodeURIComponent).join("/")}`; }
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button.sx"); if (!b) return;
+  try { await j(`/api/system/jobs/${encodeURIComponent(b.dataset.id)}/cancel`, { method: "POST", body: "{}" }); refresh(); }
+  catch (err) { alert(err.message); }
+});
+const ago = (t) => t ? `${Math.round((Date.now() / 1000 - t) / 60)} min ago` : "";
+async function refreshSystem() {
+  const s = await j("/api/system"), r = s.resources;
+  $("sysres").innerHTML = `RAM free: <b>${r.free_ram_gb ?? "?"} GB</b> (renders need ≥ ${r.min_free_ram_gb_for_render}) · disk free: ${r.disk_free_gb} GB`;
+  $("sysjobs").innerHTML = s.jobs.length ? s.jobs.map((x) => `<div class="card"><b>${esc(x.title)}</b> · <span class="pill ${x.state==="done"?"ok":["failed","died"].includes(x.state)?"bad":""}">${esc(x.state)}</span>
+    <span class="meta">pid ${x.pid} · started ${ago(x.started)} · updated ${ago(x.updated)}${x.cancel_requested ? " · cancel requested" : ""}</span>
+    <pre>${esc((x.progress || []).slice(-3).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${(x.outputs || []).length ? "\noutput: " + esc(x.outputs.join(", ")) : ""}</pre>
+    ${x.state === "running" && ["longform", "transition-ab"].includes(x.kind) && !x.cancel_requested ? `<button class="sx" data-id="${esc(x.id)}">Cancel</button>` : ""}</div>`).join("") : "no registered jobs";
+}
 async function refresh() {
+  refreshSystem().catch((e) => { $("sysjobs").textContent = e.message; });
   const jobs = await j("/api/jobs");
   $("jobs").innerHTML = jobs.length ? jobs.map((x) => `<div class="card"><b>#${x.id}</b> ${esc(x.kind)} · <span class="pill ${x.state==="done"?"ok":x.state==="failed"?"bad":""}">${esc(x.state)}</span>
     <pre>${esc((x.progress || []).slice(-4).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${x.result ? "\n" + esc(JSON.stringify(x.result)) : ""}</pre>${x.kind === "longform" && (x.state === "running" || x.state === "queued") ? `<button class="cx" data-id="${esc(x.id)}">Cancel</button>` : ""}</div>`).join("") : "none yet";

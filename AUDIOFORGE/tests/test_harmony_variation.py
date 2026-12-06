@@ -46,3 +46,24 @@ def test_fresh_and_carryhold_plans_have_no_variation():
     held = longform.plan_movement("work", 3, 1, prev, 170, harmony="hold_bsection")
     assert held["key_root"] == prev["key_root"] and held["progression_in"] == [0, 3, 4, 0]
     assert "b_fresh_seed" in held["variation"]
+
+
+def test_thin_inner_keeps_join_sections_full():
+    prev = longform.plan_movement("work", 3, 0, None, 400)
+    prev["prog_degrees"] = [0, 3, 4, 0]
+    mv = next(m for m in (longform.plan_movement("work", s, 1, prev, 400, harmony="hold_develop_inner")
+                          for s in range(1, 60)) if "thin" in m)
+    assert mv["thin_inner"]
+    full = longform.compose_movement("work", {**mv, "thin": [], "thin_inner": False})
+    inner = longform.compose_movement("work", dict(mv))
+    whole = longform.compose_movement("work", {**mv, "thin_inner": False})
+    t = mv["thin"][0]
+    first_end = full.sections[0][1] * 4
+    last_start = sum(nb for _, nb in full.sections[:-1]) * 4
+    edge = lambda c: [(n.start, n.pitch) for n in c.notes if n.track == t and not first_end <= n.start < last_start]  # noqa: E731
+    mid = lambda c: [n for n in c.notes if n.track == t and first_end <= n.start < last_start]  # noqa: E731
+    assert edge(inner) == edge(full) and edge(full)  # join sections untouched (and the layer was there)
+    assert mid(inner) == [] and [n for n in whole.notes if n.track == t] == []
+    # an old hold_develop manifest (no thin_inner) still rebuilds to whole-movement thinning
+    old = {k: v for k, v in mv.items() if k != "thin_inner"}
+    assert [n for n in longform.compose_movement("work", old).notes if n.track == t] == []

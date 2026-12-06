@@ -36,7 +36,10 @@ def cmd_produce(a):
             brief["style"] = a.style
         if a.title:
             brief["title"] = a.title
-    m = produce(brief, progress=(lambda s: print("  ..", s, file=sys.stderr)))
+    from app.core import jobs
+    with jobs.run("produce", brief, title=brief.get("title") or f"{brief.get('engine')} {brief.get('style') or brief.get('preset') or ''}") as job:
+        m = produce(brief, progress=lambda s: (print("  ..", s, file=sys.stderr), jobs.progress(job, s)))
+        job["outputs"] = [str(ROOT / "releases" / m["job"])]
     out = {k: m.get(k) for k in ("job", "title", "status", "release_ready", "files", "elapsed_s")}
     if "quality_gate" in m:
         out["quality_gate"] = m["quality_gate"]
@@ -50,9 +53,16 @@ def cmd_produce(a):
 
 
 def cmd_longform(a):
+    from app.core import jobs
     from app.core.longform import produce_longform
-    m = produce_longform(a.mode, a.minutes, a.seed, a.timbre, mp3=not a.no_mp3, bed=a.bed,
-                         progress=lambda s: print("  ..", s, file=sys.stderr, flush=True))
+    args = {"mode": a.mode, "minutes": a.minutes, "seed": a.seed, "timbre": a.timbre, "bed": a.bed}
+    with jobs.run("longform", args, title=f"{a.mode} {a.minutes:g} min s{a.seed}") as job:
+        def prog(s):
+            print("  ..", s, file=sys.stderr, flush=True)
+            jobs.progress(job, s)
+        m = produce_longform(a.mode, a.minutes, a.seed, a.timbre, mp3=not a.no_mp3, bed=a.bed,
+                             progress=prog, cancel=jobs.CancelFlag(job))
+        job["outputs"] = [str(ROOT / "releases" / m["job"])]
     _print({k: m[k] for k in ("job", "mode", "duration_s", "duration_exact", "status", "release_ready",
                               "max_boundary_step_db", "realtime_factor", "peak_rss_mb", "files")}
            | {"release_dir": str(ROOT / "releases" / m["job"])})
@@ -69,12 +79,16 @@ def cmd_qa(a):
 def cmd_demo(a):
     from app.core.pipeline import produce
     briefs = json.loads((ROOT / "benchmarks" / "acceptance.json").read_text(encoding="utf-8"))["briefs"]
+    from app.core import jobs
     results = []
-    for b in briefs:
-        print(f"== {b['id']}", file=sys.stderr)
-        m = produce(b, progress=(lambda s: print("  ..", s, file=sys.stderr)))
-        results.append({"id": b["id"], "status": m["status"], "release_ready": m["release_ready"],
-                        "dir": f"releases/{m['job']}"})
+    with jobs.run("demo", {"briefs": [b["id"] for b in briefs]}, title="acceptance demos") as job:
+        for b in briefs:
+            print(f"== {b['id']}", file=sys.stderr)
+            jobs.progress(job, f"brief {b['id']}")
+            m = produce(b, progress=(lambda s: print("  ..", s, file=sys.stderr)))
+            results.append({"id": b["id"], "status": m["status"], "release_ready": m["release_ready"],
+                            "dir": f"releases/{m['job']}"})
+            job["outputs"].append(f"releases/{m['job']}")
     _print(results)
     return 0 if all(r["release_ready"] for r in results) else 2
 
@@ -87,6 +101,16 @@ def cmd_improve(a):
 def cmd_status(a):
     from app.integrations.status import report
     _print(report())
+
+
+def cmd_jobs(a):
+    from app.core import jobs
+    if a.cancel:
+        _print({"id": a.cancel, "cancel_requested": jobs.request_cancel(a.cancel)})
+        return
+    _print({"resources": jobs.resources(),
+            "jobs": [{k: j.get(k) for k in ("id", "title", "state", "pid", "cancel_requested", "outputs")}
+                     | {"last": (j.get("progress") or [""])[-1], "error": j.get("error")} for j in jobs.list_jobs(a.limit)]})
 
 
 def cmd_list(a):
@@ -168,6 +192,10 @@ def main(argv=None):
     p.set_defaults(fn=cmd_improve)
     sub.add_parser("status", help="zero-cost and health report").set_defaults(fn=cmd_status)
     sub.add_parser("list", help="list release packages").set_defaults(fn=cmd_list)
+    p = sub.add_parser("jobs", help="every registered job (CLI, scripts, dashboard) with real state, plus RAM/disk")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--cancel", metavar="JOB_ID", help="ask a running job to stop between movements")
+    p.set_defaults(fn=cmd_jobs)
     for name, fn in (("approve", cmd_approve), ("reject", cmd_reject)):
         p = sub.add_parser(name)
         p.add_argument("job")
@@ -178,7 +206,12 @@ def main(argv=None):
     p.set_defaults(fn=cmd_dashboard)
     sub.add_parser("stop", help="stop the dashboard and any job it runs").set_defaults(fn=cmd_stop)
     a = ap.parse_args(argv)
-    return a.fn(a) or 0
+    from app.core.jobs import Busy
+    try:
+        return a.fn(a) or 0
+    except Busy as e:
+        print(f"not started: {e}. See `python -m app.cli jobs`.", file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":

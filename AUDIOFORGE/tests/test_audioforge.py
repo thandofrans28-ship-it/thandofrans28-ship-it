@@ -359,6 +359,17 @@ def test_dashboard_endpoints_and_stop(tmp_path, monkeypatch):
     assert e.value.code == 404
     with pytest.raises(urllib.error.HTTPError):  # path traversal refused
         urllib.request.urlopen(f"http://127.0.0.1:{port}/files/..%2Fconfig%2Fstable.json", timeout=5)
+    # shared job registry: a job registered by another process shows up and can be cancelled
+    from app.core import jobs
+    reg = jobs.start("longform", {"mode": "sleep"}, title="from the CLI")
+    sysv = get("/api/system")
+    assert sysv["resources"]["disk_free_gb"] > 0
+    assert [x["state"] for x in sysv["jobs"] if x["id"] == reg["id"]] == ["running"]
+    ok = json.loads(urllib.request.urlopen(post(f"/api/system/jobs/{reg['id']}/cancel", b"{}", js), timeout=5).read())
+    assert ok["cancel_requested"] and jobs.CancelFlag(reg).is_set()
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(post("/api/system/jobs/..%2F..%2Fx/cancel", b"{}", js), timeout=5)
+    assert e.value.code == 404
     assert server.stop()["stopped"]
     t.join(timeout=5)
     assert not t.is_alive()

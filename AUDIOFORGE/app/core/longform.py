@@ -117,8 +117,8 @@ TEMPO_DRIFT_BPM = 3   # continuity: max tempo change between neighbouring moveme
 # subdominant key in half the movements; bsection = B sections get their own progression. The section that
 # meets a join is never changed, so joins keep carryhold's continuity.
 HARMONY = {"fresh": 0.0, "carry": 1.0, "carry70": 0.7, "carryhold": 1.0, "hold_voicing": 1.0,
-           "hold_develop": 1.0, "hold_modulate": 1.0, "hold_bsection": 1.0}
-HOLD_KEY = {"carryhold", "hold_voicing", "hold_develop", "hold_modulate", "hold_bsection"}
+           "hold_develop": 1.0, "hold_develop_inner": 1.0, "hold_modulate": 1.0, "hold_bsection": 1.0}
+HOLD_KEY = {"carryhold", "hold_voicing", "hold_develop", "hold_develop_inner", "hold_modulate", "hold_bsection"}
 
 
 def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: float, continuity: bool = True,
@@ -159,10 +159,12 @@ def plan_movement(mode: str, seed: int, i: int, prev: dict | None, target_s: flo
     var = {}
     if harmony == "hold_voicing":
         var["voicing_shift"] = int(hrng.choice([-5, -2, 0, 3, 5]))
-    elif harmony == "hold_develop":
+    elif harmony in ("hold_develop", "hold_develop_inner"):
         var["mel_shift"] = int(hrng.choice([-5, 0, 5]))
         if hrng.uniform() < 0.35:
             mv["thin"] = [str(hrng.choice(["arp", "drums", "bass"]))]
+            if harmony == "hold_develop_inner":
+                mv["thin_inner"] = True
     elif harmony == "hold_modulate" and hrng.uniform() < 0.5:
         var["b_key_shift"] = 5
     elif harmony == "hold_bsection":
@@ -186,9 +188,19 @@ def compose_movement(mode: str, mv: dict) -> "theory.Composition":
                        tempo=mv["tempo"], open_start=mv.get("open_start", False), open_end=mv.get("open_end", False),
                        progression=mv.get("progression_in"), variation=mv.get("variation"))
     rng = np.random.default_rng([mv["seed"], 77])
+    # thin_inner (2026-12-06): thin only the inner sections, so the sections that meet a join keep the
+    # full texture. Whole-movement thinning (old hold_develop manifests) made the texture jump at joins.
+    thin, lo, hi = set(mv.get("thin", ())), 0.0, float("inf")
+    if mv.get("thin_inner"):
+        if len(c.sections) > 2:
+            lo, hi = c.sections[0][1] * 4, sum(nb for _, nb in c.sections[:-1]) * 4
+        else:
+            thin = set()  # no inner section to thin
     kept = []
     for n in c.notes:
-        if n.track in m["drop"] or n.track in mv.get("thin", ()):
+        if n.track in m["drop"]:
+            continue
+        if n.track in thin and lo <= n.start < hi:
             continue
         if n.track == "melody":
             if rng.uniform() > m["melody_keep"]:
