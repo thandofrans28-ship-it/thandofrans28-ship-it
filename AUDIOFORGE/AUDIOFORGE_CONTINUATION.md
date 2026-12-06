@@ -72,7 +72,23 @@ Operational state, jobs, audio inventory, results tables and known issues now li
   - `scripts/width_probe.py`;
   - `free_agent` now keeps the question when `--file` is given;
   - three Haiku research reports, reviewed and spot-checked, are in vault `01 - Research/*2026-12-06`.
-- Dining A/B was still rendering at session end, unless the status file says otherwise.
+- Later in session 6:
+  - job registry (`app/core/jobs.py`, `app.cli jobs`, dashboard `/api/system`);
+  - memory-headroom guard (>= 3 GB);
+  - `hold_develop_inner` (D2);
+  - `scripts/experiment_report.py`;
+  - `scripts/listening_pack.py`.
+- Every experiment finished: 60/60 renders pass their gates. The final batch was D2 and F+width on work,
+  and F and F+width on dining and study.
+- **Consolidated report: `reports/experiments/consolidated-report-2026-12-06.md`.**
+  - Candidates: F (`hold_bsection`) plus width glide for work, dining and study; `fresh` for sleep.
+  - D and D2 are dropped (they worsen joins).
+  - Nothing is promoted.
+- **Blind listening pack: `benchmarks/runs/listening-pack-2026-12-06/`.** It holds 28 clips, `sheet.md` and
+  `key.json`. Open the key only after scoring.
+- Dashboard restarted on current code (16:40).
+- Research: minimum age and AI disclosure, checked at source. See vault
+  `01 - Research/Eligibility and AI Disclosure 2026-12-06`.
 
 ## What exists (code locations)
 
@@ -98,14 +114,10 @@ Operational state, jobs, audio inventory, results tables and known issues now li
 1. **Listen** (Thando): the demo collection, and the A/B pairs in Next Actions. Then decide v1 vs v2 timbre.
    v2 promotion needs your listening verdict on at least 3 styles (decision rule in vault Technical Decisions).
 2. Transitions (sessions 5–6):
-   - Listen to `benchmarks/runs/transition-ab/releases/tab-work-20-s22-{base,carryhold,hold_bsection,carryhold_width}`.
-     Use the same seed, 2–3 joins each (`boundaries_s` in the manifest). Is carryhold too samey after 10–15 min?
-     Does base sound stitched?
-   - Then build a listening pack of short excerpts around the joins.
-   - Next code steps:
-     - fix hold_develop (thin only away from joins);
-     - run F on study and dining;
-     - a persistent job registry (system status, issue 1).
+   - Experiments are done; the result is the consolidated report.
+   - Thando scores the blind pack (`benchmarks/runs/listening-pack-2026-12-06/sheet.md`, instructions in the report).
+   - Then wire the approved per-mode settings into the long-form defaults: one mode-to-setting map plus a pinning test.
+   - Still untested: width glide on sleep and study; F over a full-length (1-8 h) piece.
    - Do not change a default without listening.
 3. QA speed: float32 true peak landed in `d5936e0`. Benchmark render, encode and analyse on an idle CPU.
 4. Gate gap: the `background` profile passed a study file with 81 s of silence (22.8 s at the start); only

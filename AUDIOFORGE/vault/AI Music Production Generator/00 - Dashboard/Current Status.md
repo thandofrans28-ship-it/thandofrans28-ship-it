@@ -21,6 +21,7 @@
 - This folder is mirrored to `C:\Users\thand\Obsidian\ThandoVault\40-Projects\AI Music Production Generator`. The repo copy is the source of truth: the improve loop writes here.
 - Spend: **R0**.
 - 2026-12-06, session 5: **correction: the "97th percentile" join number was a measurement bias, not the music.** With a fair comparison, joins rank at 17-22 (study/work/dining) and 60 (sleep). The real join difference is harmony: each movement starts a new chord progression. A new off-by-default option, "carryhold" (keep progression and key), makes joins indistinguishable in harmony on 3 test renders. It may sound samey; that needs your ear. Details: [[Experiment Log]] E6-E7, decision #22.
+- **2026-12-06, session 6, end.** Experiments complete (60/60 renders pass). Candidates: F + width glide for work/dining/study, `fresh` for sleep. Waiting on Thando's blind listening scores. See the E12 entry in [[Experiment Log]].
 - **2026-12-06, session 6.** The authoritative status is now [[System Status]] (mirror of `AUDIOFORGE_SYSTEM_STATUS.md`); start at [[AudioForge Index]].
   - Correction to the bullet above: "joins at the 97th percentile" came from a biased metric. Fair figures are in [[Experiment Log]] session 5.
   - Harmony strategies C–F and the width glide were measured (E8–E10). F (hold_bsection) and the width glide are the leading candidates. Nothing is promoted.

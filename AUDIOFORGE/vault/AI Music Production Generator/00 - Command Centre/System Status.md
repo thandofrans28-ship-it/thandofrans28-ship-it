@@ -12,7 +12,7 @@ Run the integrity check with `.venv\Scripts\python.exe scripts\vault_check.py`. 
 | Item | Value | How verified |
 |---|---|---|
 | Branch | `claude/audioforge-local-recovery` | `git status` |
-| Last pushed commit | `d5936e0` (variety probe, hold_* experiments, width glide, faster QA) | `git rev-list` shows 0 ahead / 0 behind origin |
+| Last pushed commit | `d5936e0` at audit time; since then `7a19e47`, `1fcf63a`, `407bd1c`, `32f2cc6` and the session-end commit (run `git log --oneline -8`) | `git rev-list` shows 0 ahead / 0 behind origin |
 | PR #7 | Draft, open, not merged. CI `tests` passed on `d5936e0` (10:09 UTC) | `gh pr list`, `gh run list` |
 | PR #6, PR #4 | Draft, untouched | `gh pr list` |
 | Default engine | v1 timbre, `harmony="fresh"`, no width glide. Nothing has been promoted | code defaults |
@@ -43,7 +43,8 @@ This session adds:
 | `transition_ab.py dining …` (same loop, PID 79040) | Dining harmony A/B | 15:01 | **Completed** ~15:45: 6/6, all gates pass | — | `tab-dining-*`, `transition-ab-dining.json`, `variety-dining.jsonl` | Analysed (section 4) |
 | `transition_ab.py work 20 width,carryhold_width 11 22 33` | Stereo width-glide A/B | 14:15 | **Completed**: 6/6 rows, all gates pass | — | `tab-work-20-s*-width`, `…-carryhold_width` | Analysed (section 4) |
 | `transition_ab.py work 20 hold_voicing,…,hold_bsection 11 22 33` | Harmony strategies C–F | earlier | **Completed**: 12/12 rows, all gates pass | — | `tab-work-20-s*-hold_*` | Analysed (section 4) |
-| `app.cli dashboard --port 8765` (PID 25420) | Local dashboard, bound to 127.0.0.1 | 2026-12-05 21:18 | Running, idle | ~0 / small | <http://127.0.0.1:8765> | Restart it to load code committed since then. It cannot see CLI/script jobs (section 5) |
+| `transition_ab.py` queue: work D2 + F+width (3 seeds), dining F + F+width, study F (2 seeds) | Last experiment batch | 15:38 | **Completed** 16:30: 12/12 rows, all gates pass; registry shows 12 done | — | `tab-*-hold_develop_inner`, `tab-*-hold_bsection*`, `logs/transition-ab-*-q2.log` | Analysed: `reports/experiments/consolidated-report-2026-12-06.md` |
+| `app.cli dashboard --port 8765` | Local dashboard, bound to 127.0.0.1 only | **Restarted 16:40** on current code (venv python). Old PID 25420 stopped after `/api/jobs` showed 0 active jobs | Running, idle | ~0 / small | <http://127.0.0.1:8765> | `/api/system` lists all registry jobs (12 seen) |
 | `omniroute serve` (PIDs 26676, 26140) | Free-model gateway, bound to 127.0.0.1:20128 | 2026-12-05 08:08 | Running. Answered a test request at 15:20 | small | — | Keep |
 | Two other `claude.exe` Code sessions (PIDs 19604, 23024) | Other Claude Code sessions | 2026-12-05 | Running | — | — | Not AudioForge jobs. Not touched |
 | Scheduled tasks matching audio/forge/claude/omni | — | — | None found | — | — | — |
@@ -128,11 +129,13 @@ Source: `reports/experiments/width-work.jsonl`, `scripts/width_probe.py`.
 
 These are hypotheses, pending listening:
 
-- **Sleep**: carryhold leads. Sleep joins were never more abrupt than the rest (combined ≈ 50). Carryhold halves join chroma change, and harmony repeats rise only to 0.46.
+- **Sleep**: keep `fresh` (base). **Correction (16:45):** an earlier version of this line said carryhold leads. Sleep joins are never more abrupt than the rest (combined ≈ 50 for every variant), so there is nothing to fix. Carryhold cuts distinct chords from 12.5 to 7 and gains nothing measurable.
 - **Study**: carry or carryhold. Both cut the study join score from 67 to 28. Carryhold keeps more new melodic material late in the track (21 against 14), so it is not obviously more monotonous.
 - **Work**: carryhold has the smoothest joins but repeats harmony in 94 % of windows. F (hold_bsection) keeps carryhold's joins and brings back base-level chord variety. It is the best balance measured. Listening must decide.
 - **Dining** (2 seeds): same pattern as work. Base joins are at the 98th percentile for harmony; carryhold brings that to 20 but uses only 8 distinct chords (base 14.5). Dining's goal is richer harmony, so F (hold_bsection) is the candidate to test next.
 - Width glide is a candidate default for every mode once confirmed by ear. It cuts outliers without narrowing the mix.
+
+Final per-mode candidates (F + width glide for work, dining and study; base for sleep) are in `reports/experiments/consolidated-report-2026-12-06.md`, with the blind listening pack in `benchmarks/runs/listening-pack-2026-12-06/`.
 
 Nothing is promoted. v1/fresh stays the default until Thando listens.
 
@@ -141,7 +144,7 @@ Nothing is promoted. v1/fresh stays the default until Thando listens.
 | # | Problem | Evidence | Fix status |
 |---|---|---|---|
 | 1 | The dashboard job list was in memory only (`JOBS` in `app/dashboard/server.py`). Renders started from the CLI or scripts were invisible to it, and a restart lost all job history. | Code read; the A/B jobs above were not visible | **Fixed** this session: `app/core/jobs.py`, a persistent registry in `logs/jobs/` (details below the table) |
-| 2 | The running dashboard (started 2026-12-05 21:18) runs code older than `d5936e0` | Process start time | Restart it when no job runs from it |
+| 2 | The running dashboard (started 2026-12-05 21:18) ran code older than `d5936e0` | Process start time | **Fixed** 16:40: restarted on current code; `/api/system` answers |
 | 3 | `free_agent --file F "question"` silently dropped the question | Gemini replied "you didn't include a question" | **Fixed** this session (`build_prompt`, test) |
 | 4 | `AUDIOFORGE/CLAUDE.md` said no verified-free routes exist; the registry lists 2 | `config/free-model-registry.json` | **Fixed** this session |
 | 5 | No off-laptop backup of 20 GB of audio | Inventory | Thando's decision: external drive or cloud |
@@ -166,6 +169,7 @@ Every render started by `app.cli produce`, `app.cli longform`, `app.cli demo`, `
 | Agent | Model | Task | Result | Verified by |
 |---|---|---|---|---|
 | Claude subagent ×3 | Haiku | Distribution, audience and monetisation, tool licences (web, read-only) | 3 markdown reports with source URLs and an unverified list | Main session read every report and kept only primary-sourced claims (vault `01 - Research`) |
+| `researcher` subagent | Haiku | Distributor age/residency, Spotify functional audio, AI disclosure (20-call budget, kept: 20/20) | Tables with VERIFIED/UNVERIFIED status | Main session re-read DistroKid terms, Amuse terms and both YouTube pages in the browser; corrected one misreading (Amuse's 10-releases cap is for all uploads, not AI only) |
 | OmniRoute `gemini/gemini-3.5-flash-lite` | Gemini (verified-free, cost 0, 20 s) | Review `scripts/vault_check.py` | 1 valid bug (`[[Note.md]]` link form), fixed | Main session reproduced it in a test |
 
 Not used:
@@ -177,11 +181,11 @@ The core engine needs no agent and no network.
 
 ## 7. Next priorities
 
-1. **P1**: finish dining, run the variety probe on it and write the consolidated experiment report. Build a listening pack with short excerpts around joins for base, carryhold, F and width glide.
-2. **P2 (done)**: persistent job registry. Next: restart the dashboard on current code once no job runs from it.
-3. **P2**: run the full test suite on an idle CPU.
-4. **P3**: render D2 `hold_develop_inner` (thinning only in inner sections; built and tested), F plus width glide on work, and F on study and dining.
-5. **P6**: close the research gaps — distributor South Africa payouts and minimum age; Spotify rules for functional/ambient tracks; whether procedural music counts as "AI" for disclosure.
+1. **P1 (done)**: every experiment rendered and measured; consolidated report and blind listening pack written. **Waiting on Thando's listening scores.**
+2. **P2 (done)**: persistent job registry; dashboard restarted on current code; memory-headroom guard.
+3. **P2**: QA timing benchmark (render, encode, analyse) on an idle CPU. Not yet run.
+4. **P3**: after listening, wire the approved per-mode settings into the long-form defaults (one map plus a pinning test). Test width glide on sleep and study.
+5. **P6 (partly done)**: minimum age and guardian consent verified for DistroKid and Amuse; YouTube's gen-AI disclosure scope verified (vault `Eligibility and AI Disclosure 2026-12-06`). Still open: payout routes, fees and prices to South Africa, and the other distributors' AI rules. Firecrawl's free daily credits ran out; use the browser pane.
 
 ## 8. Decisions only Thando can make
 

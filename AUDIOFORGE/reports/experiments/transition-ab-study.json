@@ -160,5 +160,59 @@
       "chroma": 42.3
     },
     "minutes": 20.0
+  },
+  {
+    "seed": 11,
+    "variant": "hold_bsection",
+    "gate": true,
+    "lufs": -20.0,
+    "lra": 2.72,
+    "silent_s": 2.4,
+    "realtime_factor": 4.39,
+    "boundaries": 6,
+    "w3": {
+      "combined": 57.7,
+      "level": 24.1,
+      "centroid": 67.7,
+      "low": 62.7,
+      "width": 71.4,
+      "chroma": 60.7
+    },
+    "w15": {
+      "combined": 40.4,
+      "level": 0.6,
+      "centroid": 93.6,
+      "low": 41.8,
+      "width": 90.1,
+      "chroma": 45.9
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 22,
+    "variant": "hold_bsection",
+    "gate": true,
+    "lufs": -20.0,
+    "lra": 1.9,
+    "silent_s": 2.5,
+    "realtime_factor": 6.52,
+    "boundaries": 6,
+    "w3": {
+      "combined": 32.4,
+      "level": 61.0,
+      "centroid": 34.2,
+      "low": 67.5,
+      "width": 73.1,
+      "chroma": 27.2
+    },
+    "w15": {
+      "combined": 16.6,
+      "level": 21.6,
+      "centroid": 54.7,
+      "low": 59.7,
+      "width": 80.8,
+      "chroma": 29.9
+    },
+    "minutes": 20.0
   }
 ]

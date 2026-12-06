@@ -160,5 +160,113 @@
       "chroma": 40.9
     },
     "minutes": 20.0
+  },
+  {
+    "seed": 11,
+    "variant": "hold_bsection",
+    "gate": true,
+    "lufs": -20.01,
+    "lra": 2.08,
+    "silent_s": 1.1,
+    "realtime_factor": 9.74,
+    "boundaries": 6,
+    "w3": {
+      "combined": 14.8,
+      "level": 21.0,
+      "centroid": 3.9,
+      "low": 78.9,
+      "width": 41.8,
+      "chroma": 30.1
+    },
+    "w15": {
+      "combined": 0.1,
+      "level": 0.0,
+      "centroid": 8.2,
+      "low": 0.2,
+      "width": 95.4,
+      "chroma": 3.8
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 11,
+    "variant": "hold_bsection_width",
+    "gate": true,
+    "lufs": -20.01,
+    "lra": 2.07,
+    "silent_s": 1.1,
+    "realtime_factor": 9.24,
+    "boundaries": 6,
+    "w3": {
+      "combined": 14.8,
+      "level": 21.0,
+      "centroid": 3.9,
+      "low": 78.9,
+      "width": 30.7,
+      "chroma": 30.1
+    },
+    "w15": {
+      "combined": 0.1,
+      "level": 0.0,
+      "centroid": 8.2,
+      "low": 0.2,
+      "width": 33.7,
+      "chroma": 3.8
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 22,
+    "variant": "hold_bsection",
+    "gate": true,
+    "lufs": -20.0,
+    "lra": 2.12,
+    "silent_s": 1.1,
+    "realtime_factor": 9.85,
+    "boundaries": 6,
+    "w3": {
+      "combined": 28.3,
+      "level": 21.5,
+      "centroid": 54.2,
+      "low": 63.2,
+      "width": 54.7,
+      "chroma": 16.7
+    },
+    "w15": {
+      "combined": 2.4,
+      "level": 2.0,
+      "centroid": 51.2,
+      "low": 5.9,
+      "width": 95.9,
+      "chroma": 11.1
+    },
+    "minutes": 20.0
+  },
+  {
+    "seed": 22,
+    "variant": "hold_bsection_width",
+    "gate": true,
+    "lufs": -20.0,
+    "lra": 2.13,
+    "silent_s": 1.1,
+    "realtime_factor": 9.6,
+    "boundaries": 6,
+    "w3": {
+      "combined": 28.3,
+      "level": 21.5,
+      "centroid": 54.2,
+      "low": 61.1,
+      "width": 47.6,
+      "chroma": 16.7
+    },
+    "w15": {
+      "combined": 2.4,
+      "level": 2.0,
+      "centroid": 51.2,
+      "low": 5.5,
+      "width": 74.8,
+      "chroma": 11.1
+    },
+    "minutes": 20.0
   }
 ]

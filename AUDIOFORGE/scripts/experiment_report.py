@@ -3,7 +3,7 @@
     python scripts/experiment_report.py > reports/experiments/harmony-variety-tables.md
 
 Join scores: transition-ab-MODE.json (median over seeds of the fair percentile, 15 s scale).
-Variety: variety-*.jsonl. Width: width-work.jsonl. Every number in the consolidated report comes from here.
+Variety: variety-*.jsonl. Width: width-*.jsonl. Every number in the consolidated report comes from here.
 """
 import json
 from collections import defaultdict
@@ -30,7 +30,7 @@ def joins():
     out = []
     for p in sorted(EXP.glob("transition-ab-*.json")):
         mode = p.stem.removeprefix("transition-ab-")
-        rows = json.loads(p.read_text(encoding="utf-8"))
+        rows = json.loads(p.read_text(encoding="utf-8-sig"))
         g = defaultdict(list)
         for r in rows:
             g[r["variant"]].append(r)
@@ -45,7 +45,7 @@ def joins():
 def variety():
     g = defaultdict(list)
     for p in sorted(EXP.glob("variety-*.jsonl")):
-        for line in p.read_text(encoding="utf-8").splitlines():
+        for line in p.read_text(encoding="utf-8-sig").splitlines():
             if line.startswith("{"):
                 r = json.loads(line)
                 _, mode, _, _, var = r["release"].split("-", 4)
@@ -60,18 +60,17 @@ def variety():
 
 
 def width():
-    p = EXP / "width-work.jsonl"
-    if not p.exists():
-        return []
     g = defaultdict(list)
-    for line in p.read_text(encoding="utf-8").splitlines():
-        if line.startswith("{"):
-            r = json.loads(line)
-            g[r["release"].split("-", 4)[4]].append(r)
-    out = ["\n| variant | join width step median dB (range) | join width step max dB (range) | median width dB (range) | L/R corr | mono loss dB |\n|---|---|---|---|---|---|"]
+    for p in sorted(EXP.glob("width-*.jsonl")):
+        for line in p.read_text(encoding="utf-8-sig").splitlines():
+            if line.startswith("{"):
+                r = json.loads(line)
+                _, mode, _, _, var = r["release"].split("-", 4)
+                g[(mode, var)].append(r)
+    out = ["\n| mode | variant | join width step median dB (range) | join width step max dB (range) | median width dB (range) | L/R corr | mono loss dB |\n|---|---|---|---|---|---|---|"]
     rng = lambda rs, k: f"{min(r[k] for r in rs)} to {max(r[k] for r in rs)}"  # noqa: E731
-    for v, rs in g.items():
-        out.append(f"| {v} | {rng(rs, 'join_width_step_db_median')} | {rng(rs, 'join_width_step_db_max')} | "
+    for (m, v), rs in g.items():
+        out.append(f"| {m} | {v} | {rng(rs, 'join_width_step_db_median')} | {rng(rs, 'join_width_step_db_max')} | "
                    f"{rng(rs, 'width_db_median')} | {rng(rs, 'lr_corr_median')} | {rng(rs, 'mono_loss_db_median')} |")
     return out
 
@@ -81,5 +80,5 @@ if __name__ == "__main__":
     print("\n".join(joins()))
     print("\n## Musical variety (medians over seeds)")
     print("\n".join(variety()))
-    print("\n## Stereo width (work)")
+    print("\n## Stereo width")
     print("\n".join(width()))
