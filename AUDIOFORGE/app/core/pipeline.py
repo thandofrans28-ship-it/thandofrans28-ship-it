@@ -327,6 +327,7 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         "release_ready": ready, "approved_by_human": False, "files": files,
         "selected_seed": best["seed"], "plan": {k: v for k, v in p.items() if k != "layers"},
         "layers": p.get("layers"), "generation_settings": _jsonable(best.get("settings", {})),
+        "settings_used": _jsonable(settings),  # the exact pipeline settings: scripts/reproduce.py re-renders from them
         "mastering": best["mastering"], "qa": final_qa, "quality_gate": final_gate, "rights_audit": audit,
         "deep_audit": deep_audit,
         "artwork": art, "video": video, "candidates": summary, "refinements": refinements,
@@ -340,7 +341,7 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
     dump_json(rel / "qa.json", {"qa": final_qa, "gate": final_gate})
     dump_json(rel / "rights.json", audit)
     dump_json(rel / "provenance.json", {k: manifest[k] for k in (
-        "job", "selected_seed", "plan", "layers", "generation_settings", "mastering", "software",
+        "job", "selected_seed", "plan", "layers", "generation_settings", "settings_used", "mastering", "software",
         "audioforge_version", "git_commit", "models_used", "samples_used", "output_sha256", "created_utc")})
     idx["fingerprints"].setdefault(p["engine"], []).append(best["fp"].round(4).tolist())
     _save_index(idx, idx_path)

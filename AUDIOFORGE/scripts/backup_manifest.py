@@ -43,7 +43,7 @@ def release_state(d: Path, cache: dict) -> dict:
     return cache[d]
 
 
-def classify(p: Path, rel: Path, cache: dict) -> str:
+def classify(p: Path, rel: Path, cache: dict, root: Path = ROOT) -> str:
     top = rel.parts[0]
     if top == "voice-data":
         return "F"
@@ -51,7 +51,7 @@ def classify(p: Path, rel: Path, cache: dict) -> str:
         return "A" if p.name in ("sheet.md", "key.json") or "scores" in p.name else "D"
     if top == "production":
         return "E"
-    st = release_state(ROOT / "releases" / rel.parts[1], cache)
+    st = release_state(root / "releases" / rel.parts[1], cache)
     if st["approved"]:
         return "A"
     if st["cancelled"]:
@@ -61,32 +61,37 @@ def classify(p: Path, rel: Path, cache: dict) -> str:
     return "B"
 
 
+def iter_files(root: Path = ROOT, hash_files: bool = True):
+    """Yield (class, posix relative path, bytes, sha256 or None, mtime) for every generated file under root."""
+    cache = {}
+    for area in AREAS:
+        base = root / area
+        if not base.exists():
+            continue
+        for p in sorted(base.rglob("*")):
+            if not p.is_file() or p.name == ".gitkeep":
+                continue
+            rel = p.relative_to(root)
+            st = p.stat()
+            yield (classify(p, rel, cache, root), rel.as_posix(), st.st_size,
+                   sha256(p) if hash_files else None, st.st_mtime)
+
+
 def main():
     t0 = time.time()
     out_dir = ROOT / "logs" / "backup"
     out_dir.mkdir(parents=True, exist_ok=True)
     day = time.strftime("%Y-%m-%d")
-    cache, by_hash = {}, defaultdict(list)
+    by_hash = defaultdict(list)
     totals = defaultdict(lambda: [0, 0])
     with (out_dir / f"manifest-{day}.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["class", "path", "bytes", "sha256", "modified_utc"])
-        for area in AREAS:
-            base = ROOT / area
-            if not base.exists():
-                continue
-            for p in sorted(base.rglob("*")):
-                if not p.is_file() or p.name == ".gitkeep":
-                    continue
-                rel = p.relative_to(ROOT)
-                c = classify(p, rel, cache)
-                size = p.stat().st_size
-                digest = sha256(p)
-                w.writerow([c, rel.as_posix(), size, digest,
-                            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(p.stat().st_mtime))])
-                totals[c][0] += 1
-                totals[c][1] += size
-                by_hash[(digest, size)].append(rel.as_posix())
+        for c, rel, size, digest, mtime in iter_files(ROOT):
+            w.writerow([c, rel, size, digest, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(mtime))])
+            totals[c][0] += 1
+            totals[c][1] += size
+            by_hash[(digest, size)].append(rel)
     dups = {k[0]: v for k, v in by_hash.items() if len(v) > 1}
     dup_bytes = sum(k[1] * (len(v) - 1) for k, v in by_hash.items() if len(v) > 1)
     disk = shutil.disk_usage(ROOT)

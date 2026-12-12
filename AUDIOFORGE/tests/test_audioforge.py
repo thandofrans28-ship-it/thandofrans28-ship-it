@@ -256,6 +256,14 @@ def test_pipeline_is_reproducible(tmp_path):
                  "video": False, "mp3": False}, out_root=tmp_path / "b")
     w = a["files"]["master_wav"]
     assert a["output_sha256"][w] == b["output_sha256"][w]
+    # a saved release re-renders from its own manifest (plan + seed + recorded settings) to the same samples
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import reproduce
+    assert a["settings_used"]["pipeline"]["max_retries"] >= 0
+    r = reproduce.reproduce(tmp_path / "a" / "releases" / "rep")
+    assert r["settings_recorded"] and r["identical"] and r["max_abs_diff"] == 0.0
 
 
 def test_failed_candidate_does_not_kill_the_job(tmp_path, monkeypatch):
