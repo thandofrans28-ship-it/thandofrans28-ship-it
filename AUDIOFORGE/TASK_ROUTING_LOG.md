@@ -81,3 +81,32 @@ Status values: TODO · DOING · DONE (evidence) · PARTIAL (what is left) · BLO
 | 17.1 | 17 | Follow the schedule as a guide: recovery; critical engineering; batch and album; music engine; dashboard; research; verification; handoff. Report overruns honestly. | NOT-DONE: 07:00 schedule missed; session idle 7 Dec 22:17 to 12 Dec |
 | 19.1 | 19 | 07:00 report sections A–N: changes; what works (tests); what was generated (paths, formats, durations, QA); music quality (measured against needs listening); batch and album; dashboard (measured performance); genres; research; Obsidian; backup; tests (pass, fail, skip counts); git; owner decisions; remaining roadmap. | DONE: `OWNER_REPORT_2026-12-12.md` (sections A-N, 247 tests passed) |
 | 19.2 | 19-20 | At handoff: verify commits, the dashboard and files; stop unsafe background jobs; keep the continuation record current. | DONE: HANDOFF_2026-12-12.md (`c06df69`) |
+
+## 12 Dec 2026 PM: Complete Ecosystem mission (24 parts)
+
+| ID | Part | Requirement | Status |
+|---|---|---|---|
+| E1 | 1 | Recover and inventory; tracker with ID, priority, status, dependencies, verification, evidence | DONE: `COMPLETION_TRACKER.md` |
+| E2 | 2 | 21-module architecture, stable interfaces, incremental changes | DONE (map): `reports/architecture-map-2026-12-12.md`; mix stage + arrangement engine are gaps |
+| E3 | 3 | Research, install and integrate free tools; 10-point check; integrations registry; no paid services | PARTIAL: FluidSynth + GeneralUser GS integrated and tested; `reports/integrations-registry.md`; GPU models and TTS blocked |
+| E4 | 4 | Genre catalogue with specs and 7-status matrix | PARTIAL: matrix generated (`reports/genre-matrix-2026-12-12.md`); 28 of 48 genres not started; 0 human approved |
+| E5 | 5 | Composition and arrangement intelligence, planner | PARTIAL: planner exists; no builds/drops engine |
+| E6 | 6 | Instrument library and rights inventory | PARTIAL: GM SoundFont registered; release use waits on owner |
+| E7 | 7 | Processing chain, per-genre mastering, QA thresholds | PARTIAL: profiles + gates exist (incl. mono correlation); no per-genre profiles, no mix stage |
+| E8 | 8 | Long-form 30 min to 8 h+, checkpointing | PARTIAL: 8 h verified earlier; no resume (T8.2) |
+| E9 | 9 | 17-step album workflow | PARTIAL: plan/render/export exist; loudness-consistency report missing (T9.2) |
+| E10 | 10 | Production manager | PARTIAL: jobs + batch registry |
+| E11 | 11 | Dashboard, all sections, browser-tested | PARTIAL: missing backup, integrations, metadata edit, search (T11.2) |
+| E12 | 12 | Artwork, visualisers, video | DONE (existing): artwork + 3-mode audio-reactive MP4 |
+| E13 | 13 | Backup: manifest, checksums, incremental, verify, restore, versions; never claim a backup that did not happen | DONE (tooling + drill); real backup BLOCKED: no second drive |
+| E14 | 14 | Obsidian notes and links | DONE: new note, index link, VAULT OK 62 notes |
+| E15 | 15 | Agent orchestration and controlled improvement loop | PARTIAL: inventory done; loop unchanged this session |
+| E16 | 16 | Security audit | DONE: `reports/security-audit-2026-12-12.md`, 1 gap fixed |
+| E17 | 17 | Commercial research from primary sources, labelled | PARTIAL: unchanged from morning report |
+| E18 | 18 | Future capabilities | DONE (earlier): `reports/future-features-ranking-2026-12-12.md` |
+| E19 | 19 | Hardware audit; no parallel heavy jobs | DONE: tracker header; one heavy job at a time held |
+| E20 | 20 | 18-step end-to-end acceptance incl. reproduce-from-manifest and restore | PARTIAL: reproduce (diff 0.0) and restore drill done; no full 18-step run (render headroom low) |
+| E21 | 21 | Discover, implement, test loop | DONE for this session's items |
+| E22 | 22 | Master completion matrix, 20 systems | DONE: `COMPLETION_TRACKER.md` |
+| E23 | 23 | Owner approval boundaries respected | DONE: no spend, upload, publish, merge, force-push or deletion |
+| E24 | 24 | Checkpoints and 19-section final report | DONE: `OWNER_REPORT_2026-12-12-PM.md` |

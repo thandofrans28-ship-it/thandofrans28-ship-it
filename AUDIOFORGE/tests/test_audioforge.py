@@ -363,6 +363,9 @@ def test_dashboard_endpoints_and_stop(tmp_path, monkeypatch):
         with pytest.raises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient"}', h), timeout=5)
         assert e.value.code == 403
+    with pytest.raises(urllib.error.HTTPError) as e:  # an oversized body is refused before it is read
+        urllib.request.urlopen(post("/api/jobs", b"{" + b" " * (server.MAX_BODY + 1) + b"}", js), timeout=10)
+    assert e.value.code == 413
     with pytest.raises(urllib.error.HTTPError) as e:  # a job id cannot become a path outside releases/
         urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient","id":"../../x"}', js), timeout=5)
     assert e.value.code == 400

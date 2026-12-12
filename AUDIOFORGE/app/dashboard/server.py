@@ -441,9 +441,12 @@ class H(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if not self._trusted(post=True):
             return self._send(403, {"error": "forbidden"})
+        if int(self.headers.get("Content-Length") or 0) > MAX_BODY:  # briefs are a few KB; never buffer a huge body
+            self.close_connection = True
+            return self._send(413, {"error": "request body too large"})
         try:
             body = self._body()
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, ValueError):
             return self._send(400, {"error": "bad JSON"})
         parts = path.split("/")
         if len(parts) == 5 and parts[1] == "api" and parts[2] in ("jobs", "system") and parts[4] == "cancel" \
@@ -520,6 +523,7 @@ class H(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+MAX_BODY = 256 * 1024  # bytes; the largest real body (a 50-item batch) is well under 64 KB
 BIND = "127.0.0.1"  # IPv4 loopback only: ::1 and every non-loopback interface cannot connect at all
 
 

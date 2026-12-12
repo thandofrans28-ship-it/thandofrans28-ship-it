@@ -27,6 +27,7 @@ The two notes marked *mirror* are exact copies of files in the repository (`AUDI
 - [[Batch and Album Production]] (2026-12-12): batches, album planner, versioned presets.
 - [[Source Verification 2026-12-12]]: distributor and voice claims checked at the official page.
 - [[Engineering Audit 2026-12-12]]: backup inventory, Python audit, future features ranking.
+- [[Integrations and Completion 2026-12-12]]: backup tool, track reproduction, FluidSynth instruments, security audit, master tracker.
 
 ## How it works
 - [[System Architecture]], [[Audio Pipeline]], [[Data Flow]], [[Agent Architecture]]
