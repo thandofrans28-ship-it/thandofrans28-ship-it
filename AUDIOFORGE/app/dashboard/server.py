@@ -23,7 +23,7 @@ from collections import deque
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from app.core import jobs, library
 from app.core.io import ROOT
@@ -141,6 +141,38 @@ def _worker():
                     jobs.finish(j, "failed", error=traceback.format_exc(limit=3))
                 except OSError:
                     pass
+
+
+def _feeder():
+    """Feed batch and album items into the queue as room appears; also resumes batches after a restart."""
+    from app.core import batch
+    while not STOP.is_set():
+        try:
+            batch.tick(submit, jobs.list_jobs)
+        except Exception:  # noqa: BLE001 - a bad batch file must not stop the feeder
+            traceback.print_exc(limit=3)
+        STOP.wait(3)
+
+
+def batch_request(body: dict) -> dict:
+    """POST /api/batches: {"name", "items": [brief, ...]} or {"album": {title, style, tracks, duration, seed,
+    key_root?, names?, mood?}} or {"preset": name, "seeds": [..], "name"}. Raises ValueError on bad input."""
+    from app.core import batch, user_presets
+    if body.get("album"):
+        a = body["album"]
+        briefs = batch.plan_album(str(a.get("title") or "Untitled album")[:80], a.get("style", ""),
+                                  int(a.get("tracks", 0)), float(a.get("duration", 120)), int(a.get("seed", 1)),
+                                  a.get("key_root"), a.get("names"), a.get("mood"))
+        keep = {k: a[k] for k in ("title", "style", "tracks", "duration", "seed", "mood") if k in a}
+        return batch.create(keep.get("title", "album"), briefs, kind="album", album=keep)
+    if body.get("preset"):
+        base = user_presets.brief_for(str(body["preset"]))
+        seeds = [int(s) for s in body.get("seeds") or []][:batch.MAX_ITEMS]
+        return batch.create(body.get("name") or body["preset"], [base | {"seed": s} for s in seeds])
+    items = body.get("items")
+    if not isinstance(items, list):
+        raise ValueError("items must be a list of briefs")
+    return batch.create(body.get("name", "batch"), items)
 
 
 def _options():
@@ -355,7 +387,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, job_view())
         if path == "/api/library":
             entries = library.scan()
-            return self._send(200, {"version": library.version(entries), "releases": entries})
+            hidden = sum(e.get("status") == "CANCELLED" for e in library.scan(include_cancelled=True))
+            return self._send(200, {"version": library.version(entries), "releases": entries,
+                                    "cancelled_hidden": hidden})
         if path == "/api/releases":  # compact list kept for scripts written against the old API
             return self._send(200, [{k: e.get(k) for k in ("job", "title", "engine", "status", "release_ready")}
                                     for e in library.scan()])
@@ -378,6 +412,19 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"genres": matrix()})
         if path == "/api/experiments":
             return self._send(200, {"packs": _packs()})
+        if path == "/api/batches":
+            from app.core import batch
+            return self._send(200, batch.list_batches()[:30])
+        if path == "/api/presets":
+            from app.core import user_presets
+            return self._send(200, user_presets.list_all())
+        if path.startswith("/api/presets/") and path.endswith("/compare"):
+            from app.core import user_presets
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                return self._send(200, user_presets.compare(unquote(path.split("/")[3]), int(q["a"][0]), int(q["b"][0])))
+            except (KeyError, ValueError, IndexError) as e:
+                return self._send(404, {"error": str(e)})
         if path == "/api/health":
             with LOCK:
                 q = len(QUEUE)
@@ -422,6 +469,38 @@ class H(BaseHTTPRequestHandler):
             except OverflowError as e:
                 return self._send(429, {"error": str(e)})
             return self._send(202, {"id": job["id"]})
+        if path == "/api/batches" or path.startswith("/api/batches/"):
+            from app.core import batch
+            try:
+                if path == "/api/batches":
+                    return self._send(202, batch_request(body))
+                bid, action = parts[3], parts[4] if len(parts) == 5 else ""
+                if action == "cancel":
+                    n = body.get("n")
+                    return self._send(200, batch.cancel(bid, int(n) if n is not None else None, cancel))
+                if action == "export":
+                    return self._send(200, batch.export(bid))
+                return self._send(404, {"error": "not found"})
+            except KeyError:
+                return self._send(404, {"error": "no such batch"})
+            except (ValueError, TypeError) as e:
+                return self._send(400, {"error": str(e)})
+        if path == "/api/presets" or path.startswith("/api/presets/"):
+            from app.core import user_presets
+            try:
+                if path == "/api/presets":
+                    return self._send(201, user_presets.save(str(body.get("name", "")), dict(body.get("brief") or {}),
+                                                             str(body.get("note", ""))))
+                name, action = unquote(parts[3]), parts[4] if len(parts) == 5 else ""
+                if action == "restore":
+                    return self._send(201, user_presets.restore(name, int(body.get("version"))))
+                if action == "duplicate":
+                    return self._send(201, user_presets.duplicate(name, str(body.get("to", ""))))
+                return self._send(404, {"error": "not found"})
+            except KeyError as e:
+                return self._send(404, {"error": f"no such preset {e}"})
+            except (ValueError, TypeError, FileExistsError) as e:
+                return self._send(400, {"error": str(e)})
         if path.startswith("/api/releases/") and path.endswith(("/approve", "/reject")):
             from app.cli import _set_approval
             seg = self._job_segment(path)
@@ -480,6 +559,7 @@ def serve(port: int = 8765):
     PIDFILE.write_text(str(os.getpid()))
     PORTFILE.write_text(str(port))
     threading.Thread(target=_worker, daemon=True).start()
+    threading.Thread(target=_feeder, daemon=True).start()
     def warm():  # first-use costs, paid at startup instead of inside a request
         library.scan()  # ffprobe per MP3
         import app.core.longform  # noqa: F401 - cold scipy.signal import: 12.9 s on the laptop (2026-12-06)

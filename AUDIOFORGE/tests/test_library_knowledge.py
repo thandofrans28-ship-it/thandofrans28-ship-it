@@ -31,6 +31,19 @@ def test_scan_entry_matches_preview_to_master(tmp_path):
     assert library.scan(tmp_path)[0] is e  # cached: nothing re-read while the manifest is unchanged
 
 
+def test_cancelled_render_stays_out_of_the_library(tmp_path):
+    """Mission 4.2: cancelled output never enters the completed library. 12 Dec 2026: five CANCELLED
+    long-form manifests were listed as playable tracks. Their files stay on disk; only the listing changes."""
+    for job, status in (("done1", "AWAITING_HUMAN_APPROVAL"), ("cut1", "CANCELLED")):
+        rel = tmp_path / "releases" / job
+        rel.mkdir(parents=True)
+        sf.write(rel / "m.flac", np.zeros((4800, 2)), 48000)
+        (rel / "manifest.json").write_text(json.dumps({"job": job, "status": status, "files": {"master_flac": "m.flac"}}))
+    assert [e["job"] for e in library.scan(tmp_path)] == ["done1"]
+    assert sorted(e["job"] for e in library.scan(tmp_path, include_cancelled=True)) == ["cut1", "done1"]
+    assert (tmp_path / "releases" / "cut1" / "m.flac").exists()
+
+
 def test_vault_graph_counts(tmp_path):
     proj = tmp_path / "P"
     proj.mkdir()

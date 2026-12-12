@@ -86,6 +86,10 @@ def _entry(manifest_path: Path) -> dict:
          "preview": file_info(rel / preview_name) if preview_name else None,
          "assets": [a.get("file") for a in d.get("assets") or [] if a.get("file")],
          "artwork": files.get("thumbnail") or files.get("artwork")}
+    from app.core.metadata import build  # pure; also covers old releases written before metadata.json existed
+    md = d.get("metadata") or build(d)
+    e["meta"] = {k: md.get(k) for k in ("album", "track_number", "track_count", "bpm", "key", "mood",
+                                        "preset_name", "preset_version", "batch_id", "master_format")}
     m, pv = e["master"], e["preview"]
     e["preview_matches_master"] = (abs(m["duration_s"] - pv["duration_s"]) <= max(PREVIEW_TOLERANCE_S, m["duration_s"] * 0.002)
                                    if m and pv and m.get("ok") and pv.get("ok") else None)
@@ -93,8 +97,10 @@ def _entry(manifest_path: Path) -> dict:
     return e
 
 
-def scan(root: Path = ROOT) -> list[dict]:
-    """All releases, newest first. Re-reads a release only when its manifest (or preview sidecar) changed."""
+def scan(root: Path = ROOT, include_cancelled: bool = False) -> list[dict]:
+    """All releases, newest first. Re-reads a release only when its manifest (or preview sidecar) changed.
+    A cancelled render keeps its partial files and CANCELLED manifest on disk (never deleted), but it is not a
+    finished track, so it stays out of the library unless include_cancelled is set."""
     out = []
     for mp in (root / "releases").glob("*/manifest.json"):
         side = mp.parent / "preview.json"
@@ -107,7 +113,8 @@ def scan(root: Path = ROOT) -> list[dict]:
                 hit = (key, {"job": mp.parent.name, "dir": str(mp.parent), "title": mp.parent.name,
                              "error": f"bad manifest: {ex}", "playable": False})
             _CACHE[mp] = hit
-        out.append(hit[1])
+        if include_cancelled or hit[1].get("status") != "CANCELLED":
+            out.append(hit[1])
     out.sort(key=lambda e: e.get("created") or "", reverse=True)
     return out
 

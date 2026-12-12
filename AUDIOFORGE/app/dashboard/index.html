@@ -92,6 +92,7 @@
   <button data-tab="studio">Studio</button>
   <button data-tab="library">Library</button>
   <button data-tab="jobs">Jobs <span class="badge" id="jobbadge" hidden></span></button>
+  <button data-tab="batch">Batch &amp; album</button>
   <button data-tab="longform">Long-form</button>
   <button data-tab="genres">Genres</button>
   <button data-tab="tools">Audio QA</button>
@@ -120,7 +121,7 @@
           <label><input id="video" type="checkbox"> Render video (slower)</label>
           <details><summary class="meta">Custom ambient layers (JSON)</summary>
             <textarea id="layers" rows="3" placeholder='[{"type":"rain","gain_db":-6,"density":0.6}]'></textarea></details>
-          <p><button class="btn primary" type="submit">Queue production</button> <span id="msg" class="meta" role="status"></span></p>
+          <p><button class="btn primary" type="submit">Queue production</button> <button class="btn" type="button" id="savepreset">Save as preset</button> <span id="msg" class="meta" role="status"></span></p>
         </form>
       </div>
       <div class="panel">
@@ -149,6 +150,39 @@
     <h1>Jobs</h1>
     <p class="lede">Every job on this machine (dashboard, CLI and scripts), from the shared registry in <code>logs/jobs/</code>. Progress bars appear only where the work is countable.</p>
     <div id="joblist" class="meta">loading…</div>
+  </section>
+
+  <section id="batch">
+    <h1>Batch &amp; album</h1>
+    <p class="lede">Many tracks through the same one-at-a-time queue. Items are fed in as room appears and resume after a restart. Export writes a playlist and CSV that point at the release folders; no audio is copied.</p>
+    <div class="cols">
+      <div class="panel"><h2 style="margin-top:0">Album</h2>
+        <p class="meta">One style and scale. Keys move by fifths with the energy arc (home key at both ends); tempo rises to a climax at about 70 % of the running order, inside the style's own range.</p>
+        <form id="album">
+          <label for="altitle">Title</label><input id="altitle" placeholder="Untitled album">
+          <div class="row">
+            <div><label for="alstyle">Style</label><select id="alstyle" class="stylesel"></select></div>
+            <div><label for="altracks">Tracks</label><input id="altracks" type="number" min="2" max="20" value="6"></div>
+            <div><label for="aldur">Seconds each</label><input id="aldur" type="number" min="10" max="900" value="120"></div>
+          </div>
+          <div class="row"><div><label for="alseed">Seed</label><input id="alseed" type="number" value="1"></div>
+            <div><label for="almood">Mood (metadata)</label><input id="almood" placeholder="optional"></div></div>
+          <p><button class="btn primary" type="submit">Plan and queue album</button> <span id="almsg" class="meta" role="status"></span></p>
+        </form></div>
+      <div class="panel"><h2 style="margin-top:0">Seed batch</h2>
+        <form id="sb">
+          <div class="row">
+            <div><label for="sbstyle">Style</label><select id="sbstyle" class="stylesel"></select></div>
+            <div><label for="sbn">Tracks</label><input id="sbn" type="number" min="1" max="20" value="3"></div>
+            <div><label for="sbdur">Seconds each</label><input id="sbdur" type="number" min="5" max="900" value="60"></div>
+          </div>
+          <label for="sbseed">First seed</label><input id="sbseed" type="number" value="1">
+          <p><button class="btn primary" type="submit">Queue batch</button> <span id="sbmsg" class="meta" role="status"></span></p>
+        </form>
+        <h2>User presets</h2><table><tbody id="presetlist"></tbody></table></div>
+    </div>
+    <p id="bmsg" class="meta" role="status"></p>
+    <div id="batchlist" class="meta">loading…</div>
   </section>
 
   <section id="longform">
@@ -314,7 +348,7 @@ A.addEventListener("error", async () => {
 document.addEventListener("keydown", (e) => { if (e.code === "Space" && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); $("pp").click(); } });
 
 /* ---------- library: rebuilt only when the server's library version changes ---------- */
-let LIB = [], LIBV = null, VISIBLE = [];
+let LIB = [], LIBV = null, LIBHIDDEN = 0, VISIBLE = [];
 function tracksOf(r) {
   const relDir = `releases/${r.dir.split(/[\\/]/).pop()}`;  // the release folder, served under /files/releases/
   if (r.assets?.length && !r.master) return r.assets.map((a) => ({ ...r, relDir, asset: a, title: `${r.title} · ${a.split("/").pop()}`, key: `${r.job}/${a}` }));
@@ -323,22 +357,27 @@ function tracksOf(r) {
 async function loadLibrary(force) {
   const d = await j("/api/library");
   if (!force && d.version === LIBV) return;
-  LIBV = d.version; LIB = d.releases;
+  LIBV = d.version; LIB = d.releases; LIBHIDDEN = d.cancelled_hidden || 0;
   const engines = [...new Set(LIB.map((r) => r.engine).filter(Boolean))].sort();
   const fe = $("fengine"), cur = fe.value; fe.length = 1; engines.forEach((e) => fe.add(new Option(e, e))); fe.value = cur;
   renderLibrary(); renderQA();
 }
+function metaLine(m) { if (!m) return "";
+  const bits = [m.album && `${m.album}${m.track_number ? ` · ${m.track_number}/${m.track_count || "?"}` : ""}`,
+                m.bpm && `${m.bpm} BPM`, m.key, m.mood, m.preset_name && `preset ${m.preset_name} v${m.preset_version}`].filter(Boolean);
+  return bits.length ? `<br>${esc(bits.join(" · "))}` : ""; }
 function renderLibrary() {
   const q = $("q").value.toLowerCase(), fe = $("fengine").value;
   const rows = LIB.filter((r) => (!fe || r.engine === fe) && (!q || `${r.title} ${r.genre} ${r.job} ${r.mode}`.toLowerCase().includes(q)));
   VISIBLE = rows.flatMap(tracksOf).filter((t) => t.asset || srcFor(t));
-  $("libcount").textContent = `${rows.length} releases · ${VISIBLE.length} playable tracks`;
+  $("libcount").textContent = `${rows.length} releases · ${VISIBLE.length} playable tracks` +
+    (LIBHIDDEN ? ` · ${LIBHIDDEN} cancelled renders hidden (partial files kept on disk)` : "");
   $("lib").innerHTML = rows.flatMap(tracksOf).map((t) => {
     const m = t.master, p = t.preview, playable = t.asset || srcFor(t);
     const qa = t.qa?.passed == null ? "" : t.qa.passed ? '<span class="pill ok">pass</span>' : '<span class="pill bad">fail</span>';
     const st = t.status || ""; const cls = /REJECT|BLOCK|FAIL|CANCEL/.test(st) ? "bad" : /APPROVED/.test(st) ? "ok" : "";
     return `<tr class="track" data-key="${esc(t.key)}"><td>${playable ? `<button class="playbtn" data-key="${esc(t.key)}" aria-label="Play ${esc(t.title)}">&#9654;</button>` : '<span class="pill bad" title="no playable file">none</span>'}</td>
-      <td><b>${esc(t.title)}</b><div class="meta mono">${esc(t.job)}${t.seed != null ? ` · seed ${esc(t.seed)}` : ""}</div></td>
+      <td><b>${esc(t.title)}</b><div class="meta mono">${esc(t.job)}${t.seed != null ? ` · seed ${esc(t.seed)}` : ""}${metaLine(t.meta)}</div></td>
       <td>${esc(t.engine)}<div class="meta">${esc(t.genre || "")}</div></td>
       <td class="mono">${t.duration_s ? fmt(t.duration_s) : ""}</td>
       <td class="meta">${m ? (m.ok ? `${esc(m.format)} · ${mb(m.size_bytes)}` : `<span class="bad">${esc(m.error)}</span>`) : t.asset ? "asset" : "—"}</td>
@@ -392,14 +431,56 @@ let OPT = null;
 function fillPresets() { const e = $("engine").value, s = $("preset"); s.innerHTML = "";
   const list = e === "music" ? OPT.styles : e === "game" ? [] : OPT.presets[e];
   $("presetBox").style.display = list.length ? "" : "none"; list.forEach((p) => s.add(new Option(p, p))); }
-$("f").onsubmit = async (ev) => { ev.preventDefault(); const e = $("engine").value;
+function studioBrief() { const e = $("engine").value;
   const b = { engine: e, duration: +$("duration").value, variations: +$("variations").value, seed: +$("seed").value,
               loop: $("loop").checked, video: $("video").checked, notes: $("brief").value };
   if ($("title").value) b.title = $("title").value;
   if (e === "music") b.style = $("preset").value; else if (e !== "game") b.preset = $("preset").value;
-  if ($("layers").value.trim()) { try { b.layers = JSON.parse($("layers").value); } catch { $("msg").textContent = "layers JSON is invalid"; return; } }
-  try { const r = await j("/api/jobs", { method: "POST", body: JSON.stringify(b) }); $("msg").textContent = `queued: ${r.id}`; loadJobs(); }
+  if ($("layers").value.trim()) { try { b.layers = JSON.parse($("layers").value); } catch { throw new Error("layers JSON is invalid"); } }
+  return b; }
+$("f").onsubmit = async (ev) => { ev.preventDefault();
+  try { const r = await j("/api/jobs", { method: "POST", body: JSON.stringify(studioBrief()) }); $("msg").textContent = `queued: ${r.id}`; loadJobs(); }
   catch (err) { $("msg").textContent = err.message; } };
+$("savepreset").onclick = async () => { const name = prompt("Preset name (lowercase, digits, - _). Saving again adds a new version.");
+  if (!name) return;
+  try { const r = await j("/api/presets", { method: "POST", body: JSON.stringify({ name, brief: studioBrief() }) }); $("msg").textContent = `saved preset ${r.name} v${r.version}`; }
+  catch (err) { $("msg").textContent = err.message; } };
+
+/* ---------- batches, albums, presets ---------- */
+const BSTATE = { pending: "", queued: "", running: "", done: "ok", failed: "bad", cancelled: "warn", duplicate: "warn" };
+async function loadBatches() {
+  const bs = await j("/api/batches");
+  $("batchlist").innerHTML = bs.map((b) => { const c = {}; b.items.forEach((i) => c[i.state] = (c[i.state] || 0) + 1);
+    return `<div class="panel"><header style="display:flex;gap:.5rem;align-items:baseline"><b>${esc(b.name)}</b><span class="meta">${esc(b.kind)} · ${esc(b.state)} · ${Object.entries(c).map(([k, v]) => `${v} ${k}`).join(", ")}</span>
+      <span style="margin-left:auto"></span>${b.state === "active" ? `<button class="btn danger bx" data-id="${esc(b.id)}">Cancel all</button>` : ""}
+      <button class="btn bexp" data-id="${esc(b.id)}">Export playlist + CSV</button></header>
+      <table><tbody>${b.items.map((i) => `<tr><td class="mono">${i.n}</td><td>${esc(i.brief.title || i.brief.style || i.brief.preset || "")}</td>
+        <td class="mono">${esc(i.brief.tempo ? i.brief.tempo + " BPM" : "")} ${i.brief.key_root != null ? "key " + i.brief.key_root : ""} · seed ${i.brief.seed}</td>
+        <td><span class="pill ${BSTATE[i.state] || ""}">${esc(i.state)}</span>${i.release ? ` <span class="meta mono">${esc(i.release)}</span>` : ""}</td>
+        <td>${["pending", "queued", "running"].includes(i.state) ? `<button class="btn bx1" data-id="${esc(b.id)}" data-n="${i.n}">Cancel</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`; }).join("") || "no batches yet";
+  const ps = await j("/api/presets");
+  $("presetlist").innerHTML = ps.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td class="mono">v${p.versions.at(-1)} (${p.versions.length} versions)</td>
+    <td class="mono">${esc(p.latest.brief.engine)} ${esc(p.latest.brief.style || p.latest.brief.preset || "")}</td>
+    <td>${p.versions.length > 1 ? `<button class="btn prest" data-name="${esc(p.name)}" data-v="${p.versions.at(-2)}">Restore v${p.versions.at(-2)}</button>` : ""}
+    <button class="btn pbatch" data-name="${esc(p.name)}">Batch of 3 seeds</button></td></tr>`).join("") || `<tr><td class="meta">No user presets yet. Use “Save as preset” in Studio.</td></tr>`;
+}
+async function post(url, body, out) { try { const r = await j(url, { method: "POST", body: JSON.stringify(body || {}) }); $(out).textContent = r.dir ? `exported ${r.tracks} tracks to ${r.dir}` : "ok"; } catch (err) { $(out).textContent = err.message; } loadBatches(); }
+$("batch").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return;
+  if (b.classList.contains("bx")) post(`/api/batches/${b.dataset.id}/cancel`, {}, "bmsg");
+  if (b.classList.contains("bx1")) post(`/api/batches/${b.dataset.id}/cancel`, { n: +b.dataset.n }, "bmsg");
+  if (b.classList.contains("bexp")) post(`/api/batches/${b.dataset.id}/export`, {}, "bmsg");
+  if (b.classList.contains("prest")) post(`/api/presets/${b.dataset.name}/restore`, { version: +b.dataset.v }, "bmsg");
+  if (b.classList.contains("pbatch")) post("/api/batches", { preset: b.dataset.name, name: `${b.dataset.name} × 3`, seeds: [1, 2, 3] }, "bmsg"); });
+$("album").onsubmit = async (ev) => { ev.preventDefault();
+  const a = { title: $("altitle").value || "Untitled album", style: $("alstyle").value, tracks: +$("altracks").value, duration: +$("aldur").value, seed: +$("alseed").value };
+  if ($("almood").value) a.mood = $("almood").value;
+  try { const r = await j("/api/batches", { method: "POST", body: JSON.stringify({ album: a }) }); $("almsg").textContent = `album planned: ${r.items.length} tracks (${r.id})`; loadBatches(); }
+  catch (err) { $("almsg").textContent = err.message; } };
+$("sb").onsubmit = async (ev) => { ev.preventDefault(); const n = +$("sbn").value, s0 = +$("sbseed").value;
+  const items = Array.from({ length: n }, (_, i) => ({ engine: "music", style: $("sbstyle").value, duration: +$("sbdur").value, seed: s0 + i, variations: 2 }));
+  try { const r = await j("/api/batches", { method: "POST", body: JSON.stringify({ name: `${$("sbstyle").value} × ${n}`, items }) }); $("sbmsg").textContent = `batch queued: ${r.id}`; loadBatches(); }
+  catch (err) { $("sbmsg").textContent = err.message; } };
+loaders.batch = () => loadBatches().catch((e) => $("batchlist").textContent = e.message);
 $("lf").onsubmit = async (ev) => { ev.preventDefault(); const minutes = +$("lfcustom").value || +$("lfdur").value;
   const b = { mode: $("lfmode").value, minutes, seed: +$("lfseed").value, timbre: $("lftimbre").value, bed: $("lfbed").value || null };
   try { const r = await j("/api/longform", { method: "POST", body: JSON.stringify(b) }); $("lfmsg").textContent = `queued: ${r.id} (${minutes} min)`; loadJobs(); }
@@ -447,6 +528,7 @@ loaders.system = async () => { try { const s = await j("/api/system"), r = s.res
 async function init() {
   OPT = await j("/api/options");
   OPT.engines.forEach((e) => $("engine").add(new Option(e, e))); $("engine").value = "music"; fillPresets(); $("engine").onchange = fillPresets;
+  document.querySelectorAll(".stylesel").forEach((s) => OPT.styles.forEach((p) => s.add(new Option(p, p))));
   Object.keys(OPT.longform).forEach((m) => $("lfmode").add(new Option(m, m)));
   const fillDur = () => { const s = $("lfdur"); s.innerHTML = ""; OPT.longform[$("lfmode").value].forEach((n) => s.add(new Option(n >= 60 ? `${n / 60} h` : `${n} min`, n))); };
   $("lfmode").onchange = fillDur; fillDur(); OPT.beds.forEach((b) => $("lfbed").add(new Option(b, b)));
@@ -454,6 +536,7 @@ async function init() {
   const h = location.hash.slice(1); show(h && document.querySelector(`main > section#${CSS.escape(h)}`) ? h : "library");
   loadLibrary(true).catch(() => {}); loadJobs().catch(() => {});
   setInterval(() => { if (!document.hidden) loadJobs().catch(() => {}); }, 2500);
+  setInterval(() => { if (!document.hidden && TAB === "batch") loadBatches().catch(() => {}); }, 5000);
   setInterval(() => { if (!document.hidden && (TAB === "library" || TAB === "tools")) loadLibrary(false).catch(() => {}); }, 15000);
 }
 init();

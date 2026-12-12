@@ -20,3 +20,6 @@ __pycache__/
 
 # Private voice data (samples, references, voice models): local only, never committed
 voice-data/
+
+# Owner-made presets (versions kept locally)
+config/user-presets/
