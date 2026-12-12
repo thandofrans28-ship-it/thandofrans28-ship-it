@@ -3,6 +3,14 @@
 Read this first in every new session, then run the "Resume checklist". Keep it current at the end of each
 session. Facts here were true when written; verify before building on them.
 
+## Latest: 2026-12-12
+
+Read `OWNER_REPORT_2026-12-12.md` and section 00 of `AUDIOFORGE_SYSTEM_STATUS.md` first; they supersede the older
+sections below where they disagree. Rules from `HANDOFF_2026-12-12.md` section 6 still apply (R0 spend, no merge of
+PR #6/#7, no deletion, voice data local only, one heavy render at a time, privacy check before each commit, no
+`Co-Authored-By`). Next build: reproducible projects (`reports/future-features-ranking-2026-12-12.md`). Waiting on
+Thando: listening (B1/B2), backup location (B3), voice licence (B4), distributor (B5).
+
 ## Where things stand (2026-12-05, session 4 on the laptop)
 
 - Branch `claude/audioforge-local-recovery`, draft PR #7 stacked on draft PR #6 (#6 untouched at `0e4ee76`).

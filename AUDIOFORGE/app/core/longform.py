@@ -18,7 +18,6 @@ How it works
 from __future__ import annotations
 
 import ctypes
-import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path

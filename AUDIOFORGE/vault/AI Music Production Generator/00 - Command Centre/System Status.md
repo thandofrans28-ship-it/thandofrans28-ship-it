@@ -7,9 +7,18 @@ Last full audit: 2026-12-06 15:00–15:30 SAST, by the Claude Code session on Th
 
 Run the integrity check with `.venv\Scripts\python.exe scripts\vault_check.py`. It verifies the Obsidian copy and every commit hash named in this file.
 
+## 00. Session 2026-12-12 (from the 12 Dec handoff)
+
+Newest section; wins over everything below. Full detail: `OWNER_REPORT_2026-12-12.md`. Nobody listened to any audio.
+
+- Done and verified: playback acceptance (48/48), live cancel timings, movement render 1.64× faster (identical output), cancelled renders out of the library, batch/album/presets with a dashboard tab (one live 3-track album), amapiano "Tested", source-checked research, backup inventory (no backup), Python audit, agents inventory, future-features ranking.
+- Reports: `reports/playback-acceptance-2026-12-12.md`, `cancel-live-2026-12-12.md`, `noise-loop-join-2026-12-12.md`, `backup-audit-2026-12-12.md`, `python-audit-2026-12-12.md`, `future-features-ranking-2026-12-12.md`, `agent-performance.md` (12 Dec section).
+- Open: everything needing ears (B1/B2), backup location (B3), voice licence (B4: OmniVoice weights are non-commercial), distributor (B5), minimised-tab playback in Thando's browser.
+- Next build: reproducible projects (re-render from manifest seed + commit, compare hashes).
+
 ## 0. Overhaul, 2026-12-06 evening (17:00–21:30 SAST)
 
-Newest section. Where it disagrees with sections 1–8 below, this section wins.
+Section 00 above is newer. Where it disagrees with sections 1–8 below, this section wins.
 
 ### Playback (fixed, browser-tested)
 

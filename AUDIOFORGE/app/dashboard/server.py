@@ -386,8 +386,9 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/jobs":
             return self._send(200, job_view())
         if path == "/api/library":
-            entries = library.scan()
-            hidden = sum(e.get("status") == "CANCELLED" for e in library.scan(include_cancelled=True))
+            every = library.scan(include_cancelled=True)
+            entries = [e for e in every if e.get("status") != "CANCELLED"]
+            hidden = len(every) - len(entries)
             return self._send(200, {"version": library.version(entries), "releases": entries,
                                     "cancelled_hidden": hidden})
         if path == "/api/releases":  # compact list kept for scripts written against the old API

@@ -18,7 +18,6 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from app.composers import theory  # noqa: E402
 from app.core import longform  # noqa: E402
 import transition_probe as tp  # noqa: E402
 

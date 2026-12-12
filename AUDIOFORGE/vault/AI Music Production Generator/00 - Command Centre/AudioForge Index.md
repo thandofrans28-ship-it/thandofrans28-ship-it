@@ -26,6 +26,7 @@ The two notes marked *mirror* are exact copies of files in the repository (`AUDI
 - [[Open Source Research 2026-12-06]]: candidates, with licences re-checked through the GitHub API.
 - [[Batch and Album Production]] (2026-12-12): batches, album planner, versioned presets.
 - [[Source Verification 2026-12-12]]: distributor and voice claims checked at the official page.
+- [[Engineering Audit 2026-12-12]]: backup inventory, Python audit, future features ranking.
 
 ## How it works
 - [[System Architecture]], [[Audio Pipeline]], [[Data Flow]], [[Agent Architecture]]

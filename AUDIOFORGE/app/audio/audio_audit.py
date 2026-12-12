@@ -30,7 +30,7 @@ def probe(path: Path) -> dict:
         return {}
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
                         "stream=codec_name,sample_rate,channels,bit_rate,bits_per_sample:format=bit_rate,duration",
-                        "-of", "json", str(path)], capture_output=True, text=True)
+                        "-of", "json", str(path)], capture_output=True, text=True, timeout=60)
     if r.returncode:
         return {"probe_error": r.stderr.strip()[:200]}
     d = json.loads(r.stdout)

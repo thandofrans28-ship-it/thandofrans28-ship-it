@@ -63,3 +63,17 @@ Assessment: clearly better than nemotron. Accurate DSP advice and a useful secon
 ## Free-tier failures
 - 2026-12-05 `openrouter/google/gemma-4-31b-it:free`: 429 `model_cooldown` ("All credentials ... are cooling down"). It failed closed, with no paid fallback. Hypothesis, not checked: another session using the same gateway had used up that model's free quota.
 - 2026-12-05 nemotron: 2 empty replies (reasoning consumed the budget), $0 each.
+
+## Agents inventory, 12 Dec 2026 (mission 15.1)
+What was actually used in the 12 Dec session, and how it went. Every result was checked in the main session before use.
+
+| Agent / tool | Used for | Result |
+|---|---|---|
+| OmniRoute `gemini/gemini-3.5-flash-lite` via `free_agent.py` | second opinion on the album planner (`batch.plan_album`) | 1 reply, 16.8 s, cost 0, guard passed. Two points (one scale for the whole album can sound samey; a linear tempo ramp is mechanical). Recorded, not acted on: no listening evidence either way. 2 earlier calls failed closed because the gateway was still starting (`WinError 10061`), $0 |
+| Claude Haiku subagents (2, read-only) | checking the 7 Dec distributor and voice-licence drafts against source pages | Results reviewed; claims that reached the `VERIFICATION-*` reports were re-checked by the main session |
+| Built-in browser | playback acceptance runs 5-7 (48/48 starts and seeks), distributor and licence pages | Worked. The DistroKid help page is behind a Cloudflare bot check: not bypassed, left unverified |
+| Firecrawl search/scrape | distributor and VoiceStudio source pages | Worked for most pages; contradictions recorded in the two `VERIFICATION-*-2026-12-12.md` files |
+| `uvx ruff` | Python audit lint pass | Worked; ruff is not added to the project |
+
+Not used: Workflow tool (rule), any route not in `config/free-model-registry.json`, any paid model.
+Startup note: `omniroute.cmd` needs about 45 s before it accepts requests; a probe with a shorter timeout kills it (exit 143). Start it in the background, then call.

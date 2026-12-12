@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import shutil
 import socket
-from pathlib import Path
 
 from app.core.io import ROOT, software_versions
 

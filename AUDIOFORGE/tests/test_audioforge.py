@@ -6,7 +6,6 @@ import shutil
 import threading
 import time
 import urllib.request
-from pathlib import Path
 
 import mido
 import numpy as np
@@ -341,7 +340,12 @@ def test_dashboard_endpoints_and_stop(tmp_path, monkeypatch):
     assert "ambient" in get("/api/options")["engines"]
     assert get("/api/status")["cost"]["additional_spend"] == "R0"
     assert b"AUDIOFORGE" in urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read()
-    js = {"Content-Type": "application/json"}
+    from app.core import library  # cancelled renders are counted, never listed
+    lib, every = get("/api/library"), library.scan(include_cancelled=True)
+    assert all(e.get("status") != "CANCELLED" for e in lib["releases"])
+    assert lib["cancelled_hidden"] == sum(e.get("status") == "CANCELLED" for e in every)
+    assert len(lib["releases"]) + lib["cancelled_hidden"] == len(every)
+    js ={"Content-Type": "application/json"}
     post = lambda u, body, h: urllib.request.Request(f"http://127.0.0.1:{port}{u}", data=body, headers=h, method="POST")
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(post("/api/jobs", b'{"engine":"nope"}', js), timeout=5)
