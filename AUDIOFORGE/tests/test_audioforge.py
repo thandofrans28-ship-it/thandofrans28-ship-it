@@ -6,7 +6,6 @@ import shutil
 import threading
 import time
 import urllib.request
-from pathlib import Path
 
 import mido
 import numpy as np
@@ -264,11 +263,11 @@ def test_failed_candidate_does_not_kill_the_job(tmp_path, monkeypatch):
     calls = {"n": 0}
     real = pipeline._render_candidate
 
-    def flaky(p, seed, path, settings):
+    def flaky(p, seed, path, settings, **kw):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("synthetic failure")
-        return real(p, seed, path, settings)
+        return real(p, seed, path, settings, **kw)
 
     monkeypatch.setattr(pipeline, "_render_candidate", flaky)
     m = produce({"engine": "noise", "preset": "brown", "duration": 6, "seed": 1, "variations": 2,
@@ -323,8 +322,11 @@ def test_png_writer(tmp_path):
 
 
 # ---------- dashboard ----------
-def test_dashboard_endpoints_and_stop():
+def test_dashboard_endpoints_and_stop(tmp_path, monkeypatch):
     from app.dashboard import server
+    # own pid/port files: never overwrite those of a dashboard the user is running
+    monkeypatch.setattr(server, "PIDFILE", tmp_path / "dashboard.pid")
+    monkeypatch.setattr(server, "PORTFILE", tmp_path / "dashboard.port")
     port = 8799
     t = threading.Thread(target=server.serve, args=(port,), daemon=True)
     t.start()
@@ -334,16 +336,44 @@ def test_dashboard_endpoints_and_stop():
             break
         except OSError:
             time.sleep(0.1)
-    get = lambda u: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{u}", timeout=5).read())
+    get = lambda u: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{u}", timeout=60).read())  # /api/status runs ffmpeg -version: slow on a loaded laptop
     assert "ambient" in get("/api/options")["engines"]
     assert get("/api/status")["cost"]["additional_spend"] == "R0"
     assert b"AUDIOFORGE" in urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read()
-    bad = urllib.request.Request(f"http://127.0.0.1:{port}/api/jobs", data=b'{"engine":"nope"}', method="POST")
+    from app.core import library  # cancelled renders are counted, never listed
+    lib, every = get("/api/library"), library.scan(include_cancelled=True)
+    assert all(e.get("status") != "CANCELLED" for e in lib["releases"])
+    assert lib["cancelled_hidden"] == sum(e.get("status") == "CANCELLED" for e in every)
+    assert len(lib["releases"]) + lib["cancelled_hidden"] == len(every)
+    js ={"Content-Type": "application/json"}
+    post = lambda u, body, h: urllib.request.Request(f"http://127.0.0.1:{port}{u}", data=body, headers=h, method="POST")
     with pytest.raises(urllib.error.HTTPError) as e:
-        urllib.request.urlopen(bad, timeout=5)
+        urllib.request.urlopen(post("/api/jobs", b'{"engine":"nope"}', js), timeout=5)
     assert e.value.code == 400
+    # cross-site requests are refused: wrong content type, foreign Origin, DNS-rebinding Host
+    for h in ({"Content-Type": "text/plain"}, {**js, "Origin": "http://evil.example"}, {**js, "Host": "evil.example"}):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient"}', h), timeout=5)
+        assert e.value.code == 403
+    with pytest.raises(urllib.error.HTTPError) as e:  # a job id cannot become a path outside releases/
+        urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient","id":"../../x"}', js), timeout=5)
+    assert e.value.code == 400
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(post("/api/releases/..%2Fconfig/approve", b"{}", js), timeout=5)
+    assert e.value.code == 404
     with pytest.raises(urllib.error.HTTPError):  # path traversal refused
         urllib.request.urlopen(f"http://127.0.0.1:{port}/files/..%2Fconfig%2Fstable.json", timeout=5)
+    # shared job registry: a job registered by another process shows up and can be cancelled
+    from app.core import jobs
+    reg = jobs.start("longform", {"mode": "sleep"}, title="from the CLI")
+    sysv = get("/api/system")
+    assert sysv["resources"]["disk_free_gb"] > 0
+    assert [x["state"] for x in sysv["jobs"] if x["id"] == reg["id"]] == ["running"]
+    ok = json.loads(urllib.request.urlopen(post(f"/api/system/jobs/{reg['id']}/cancel", b"{}", js), timeout=5).read())
+    assert ok["cancel_requested"] and jobs.CancelFlag(reg).is_set()
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(post("/api/system/jobs/..%2F..%2Fx/cancel", b"{}", js), timeout=5)
+    assert e.value.code == 404
     assert server.stop()["stopped"]
     t.join(timeout=5)
     assert not t.is_alive()

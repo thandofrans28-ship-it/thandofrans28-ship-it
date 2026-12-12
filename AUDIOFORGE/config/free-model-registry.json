@@ -1,13 +1,48 @@
 {
-  "_note": "Verified zero-cost model routes for research/review agents. A route is added ONLY after (1) its provider's free tier is confirmed on the provider's own pricing page, (2) no payment method is attached to that provider in OmniRoute, (3) a small test request succeeded and was recorded in reports/agent-performance.md. AUDIOFORGE never calls a route that is not listed here with verified_free=true, and never uses OmniRoute's automatic combos (README documents fallback across Subscription/API Key/Cheap/Free tiers).",
-  "checked_utc": "2026-12-04",
+  "_note": "Verified zero-cost model routes for research/review agents. A route is added to 'routes' ONLY after (1) its provider's free tier is confirmed on the provider's own pricing page, (2) either Thando confirms no payment method or credit balance sits behind that provider, or every call goes through app/integrations/free_agent.py, which discards any reply not served by exactly the registered provider and model at a reported cost of exactly 0 (fail-closed), (3) a small test request succeeded and was recorded in reports/agent-performance.md. AUDIOFORGE never calls a route that is not listed in 'routes' with verified_free=true, and never uses OmniRoute's automatic combos.",
+  "checked_utc": "2026-12-05",
   "omniroute": {
     "repo": "https://github.com/cheaper-inference/OmniRoute",
     "licence": "MIT",
-    "present_in_dev_environment": false,
+    "installed_version": "3.8.50 (Thando's laptop)",
+    "connected_providers": ["aihorde", "cloudflare-ai", "deepseek", "gemini", "groq", "mistral", "moonshot", "ollama-cloud", "openai", "openrouter", "zai"],
     "documented_free_only_mode": false,
-    "paid_fallback_risk": "YES - documented fallback across 4 provider tiers; only auto/subscription fails closed",
-    "documented_claude_code_integration": "MCP: `omniroute mcp enable --transport streamable-http` then `claude mcp add --transport http omniroute http://localhost:20128/api/mcp/stream --header \"Authorization: Bearer <key>\"` (from README; not executed here)"
+    "paid_fallback_risk": "YES. Auto combos fall back across tiers; even an explicit model makes one emergency hop to nvidia/openai/gpt-oss-120b on a 402/billing error (installed source, not docs; off with OMNIROUTE_EMERGENCY_FALLBACK=false), and may try a second key or sibling models of the same family. See reports/omniroute-free-routing-research.md",
+    "documented_claude_code_integration": "MCP: `omniroute mcp enable --transport streamable-http` then `claude mcp add --transport http omniroute http://localhost:20128/api/mcp/stream --header \"Authorization: Bearer <key>\"` (from README; not executed)"
   },
-  "routes": []
+  "routes": [
+    {"route": "gemini/gemini-3.5-flash-lite", "provider": "gemini", "served_model": "gemini-3.5-flash-lite", "status": "VERIFIED_FREE", "cost_header": "list_price_estimate",
+     "verified_free": true, "verified_utc": "2026-12-05",
+     "evidence": "Thando confirmed in chat 2026-12-05 that no billing account is linked to the Gemini key's Google Cloud project, so the AI Studio free tier cannot charge (billing is opt-in). Test request 2026-12-05: provider=gemini, strategy=single, x-omniroute-response-cost=0.0000000000, 7.6 s. gemini-2.5-flash/-lite return 404 (retired for new users); Google names gemini-3.5-flash-lite as the replacement",
+     "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'gemini' and model 'gemini-3.5-flash-lite' at cost 0, else PaidRouteError",
+     "limits": "Google AI Studio free-tier rate limits; 429 at limit",
+     "notes": "Free-tier prompts may be used by Google to improve its products: send project code and public facts only, never personal data, exam or application material (CLAUDE.md OmniRoute rule)",
+     "roles": ["architecture review", "QA review", "research summary", "licensing check", "DSP suggestions"],
+     "measured": {"latency_s": "11-32", "reasoning_share_of_output": "~0.9", "max_tokens_recommended": 5000,
+                  "accuracy_2026_12_05": "ground-truth benchmark 11/11 (tool calling OK); open-ended: DSP 3/3 valid, security 1 valid hardening and 0 false, licensing 1 error",
+                  "context_limit": "not measured (largest prompt sent: 1236 tokens)", "tool_calling": "benchmark tool call correct (1/1)"}},
+    {"route": "openrouter/nvidia/nemotron-3.5-lightning:free", "provider": "openrouter",
+     "served_model": "nvidia/nemotron-3.5-lightning:free", "status": "VERIFIED_FREE", "cost_header": "authoritative", "verified_free": true, "verified_utc": "2026-12-05",
+     "evidence": "OpenRouter live models API prices it at $0 per token; test request 2026-12-05 served by provider=openrouter with strategy=single (no fallback), x-omniroute-response-cost=0.0000000000; OmniRoute ledger shows 259 OpenRouter requests at $0.00 all-time",
+     "runtime_guard": "app/integrations/free_agent.py: reply must come from provider 'openrouter' and the ':free' model above at cost 0, else PaidRouteError",
+     "limits": "20 req/min, 50 req/day per OpenRouter free tier; 429 at limit (fails closed, observed 2026-12-05 on gemma-4-31b-it:free)",
+     "notes": "needs reasoning disabled or it returns empty text. Low accuracy (0 of 5 security claims valid): second opinions only",
+     "roles": ["brainstorming", "second opinion"],
+     "measured": {"latency_s": "3-57", "accuracy_2026_12_05": "ground-truth benchmark 9/11 (failed false-positive security trap and false-premise question); open-ended: security 0/5 valid, DSP 1/3 useful and 1 wrong",
+                  "context_limit": "not measured", "tool_calling": "benchmark tool call correct (1/1)"}}
+  ],
+  "candidates_not_yet_verified": [
+    {"route": "openrouter/google/gemma-4-31b-it:free", "status": "UNKNOWN", "price": "$0 per token in OpenRouter's live models API (checked 2026-12-05)",
+     "limits": "20 req/min; 50 req/day (1,000/day once >= 10 credits were ever bought); 429 at limit",
+     "blocking_condition": "Thando confirms the OpenRouter account holds no credits and no card, so any paid fallback fails (402) instead of billing"},
+    {"route": "openrouter/google/gemma-4-26b-a4b-it:free", "status": "UNKNOWN", "price": "$0 (as above)", "limits": "as above", "blocking_condition": "as above"},
+    {"route": "cloudflare-ai (Workers AI)", "status": "UNKNOWN", "price": "10,000 Neurons/day free; no overage on the Free plan", "limits": "error after the daily allocation",
+     "blocking_condition": "Thando confirms the Cloudflare account is on the Free plan (not Workers Paid)"}
+  ],
+  "rejected": {
+    "mistral": "free plan has no API access (free-mode keys get 402)",
+    "ollama-cloud": "pay-per-token",
+    "openai, deepseek, moonshot, zai": "pay-as-you-go APIs",
+    "groq": "free tier exists but whether billing can start without a card is not stated: keep out until confirmed"
+  }
 }

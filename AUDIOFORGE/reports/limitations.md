@@ -1,5 +1,19 @@
 # Limitations and next measurable targets
 
+## Update 2026-12-06 evening (overrides the older list where they disagree)
+
+- Items 1–3 below are out of date: the suite runs on the laptop (231 pass), OmniRoute has 2 verified-free
+  routes, and the vault is synced into the real Obsidian vault (`AUDIOFORGE_OBSIDIAN_AUDIT.md`).
+- Item 7: long-form audio renders in chunks (up to 8 h verified).
+- **Genre support is technical, not musical.** Six dance presets are "Tested": 3 seeds, QA passed, groove
+  pinned by a test. No one has listened. The synthesised congas, toms and log drum are simple models.
+- **Render speed:** a 200 s study movement takes 136 s, 102 s of it in additive pad synthesis.
+- **8 h start delay:** 2 of 6 browser starts of the 8 h file took 9–11 s. Not reproduced or explained.
+- **No vocals.** Voice cloning is researched only; the audited local repository's default weights are
+  non-commercial.
+- **No off-laptop backup** of about 27 GB of generated audio.
+- **No album or batch automation** in the dashboard yet.
+
 ## Limitations (honest list)
 1. **Built and tested on Linux, not on your Windows laptop.** `run.ps1` and `stop.ps1` were written but never executed (no PowerShell here). Their first real run is on the laptop.
 2. **OmniRoute not tested.** The laptop was unreachable, so the free-model registry is empty and no free OmniRoute agent was used. Research and review fell back to Claude Code subagents inside your existing plan.

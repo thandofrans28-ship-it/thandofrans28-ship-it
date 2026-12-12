@@ -64,6 +64,17 @@ def gated_loudness(seg_ms: np.ndarray) -> float:
     return float(-0.691 + 10 * np.log10(g2.mean())) if len(g2) else -np.inf
 
 
+def moving_mean_same(x: np.ndarray, win: int) -> np.ndarray:
+    """Equal to np.convolve(x, np.ones(win) / win, mode="same"), in O(n) via a cumulative sum.
+    The convolution was O(n * win): about 1e9 operations per 10 s block, hours on an 8 h file."""
+    n = len(x)
+    s = np.concatenate([[0.0], np.cumsum(x, dtype=np.float64)])
+    o = (win - 1) // 2
+    # out[i] = s[min(i+o+1, n)] - s[max(i+o+1-win, 0)]: pad s so both ends are plain slices (no fancy indexing)
+    a = np.concatenate([np.zeros(win), s, np.full(o, s[-1])])
+    return (a[o + 1 + win:o + 1 + win + n] - a[o + 1:o + 1 + n]) / win
+
+
 def analyse(path: Path, expected_sr: int | None = None, expected_duration: float | None = None,
             loop: bool = False, ignore_head_s: float = 0.0, ignore_tail_s: float = 0.0) -> dict:
     path = Path(path)
@@ -94,7 +105,8 @@ def analyse(path: Path, expected_sr: int | None = None, expected_duration: float
             last = x[-int(0.05 * sr):].copy() if len(x) >= int(0.05 * sr) else x.copy()
             n_total += len(x)
             peak = max(peak, float(np.abs(x).max()))
-            up = signal.resample_poly(x, 4, 1, axis=0)
+            # float32 cuts the cost of the 4x polyphase filter; reported TP (0.01 dB) unchanged on demo files, pinned in tests
+            up = signal.resample_poly(x.astype(np.float32), 4, 1, axis=0)
             tp = max(tp, float(np.abs(up).max()))
             ssum += x.sum(axis=0)
             sq += (x ** 2).sum(axis=0)
@@ -114,7 +126,7 @@ def analyse(path: Path, expected_sr: int | None = None, expected_duration: float
             win = max(1, int(0.05 * sr))
             for c in range(ch):
                 h2 = hp[:, c] ** 2
-                local = np.sqrt(np.convolve(h2, np.ones(win) / win, mode="same")) + 1e-9
+                local = np.sqrt(np.maximum(moving_mean_same(h2, win), 0.0)) + 1e-9
                 spikes = (np.abs(hp[:, c]) > 25 * local) & (np.abs(hp[:, c]) > 10 ** (-40 / 20))
                 clicks += int(np.count_nonzero(np.diff(spikes.astype(np.int8)) == 1))
             allk = np.vstack([carry, kw])

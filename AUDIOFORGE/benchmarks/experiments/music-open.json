@@ -1,0 +1,5 @@
+{"_note": "Music brightness, round 2 (root cause suggested independently by the Gemini free agent and the main session): open the lead lowpass and the reverb damping. Same brief as accept-music-cinematic. Listening decides; nothing is promoted automatically. Run: python scripts/run_experiment.py benchmarks/experiments/music-open.json",
+ "briefs": [
+  {"id": "exp-music-open", "engine": "music", "style": "cinematic", "duration": 75, "seed": 101, "variations": 3, "video": false, "settings_override": {"music.open_arrangement": true}},
+  {"id": "exp-music-open-air3", "engine": "music", "style": "cinematic", "duration": 75, "seed": 101, "variations": 3, "video": false, "settings_override": {"music.open_arrangement": true, "music.air_db": 3.0}}
+ ]}

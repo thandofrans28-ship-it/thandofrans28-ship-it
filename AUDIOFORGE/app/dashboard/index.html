@@ -3,132 +3,541 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AUDIOFORGE</title>
+<title>AUDIOFORGE Studio</title>
 <style>
-  :root { --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --muted:#9aa3b2; --ok:#4cc38a; --bad:#e5636b; --acc:#7aa2ff; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
-  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; }
-  header h1 { font-size:18px; margin:0; letter-spacing:.04em; }
-  header span { color:var(--muted); }
-  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 20px; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:16px; }
-  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 10px; }
-  label { display:block; margin:8px 0 3px; color:var(--muted); font-size:12px; }
-  input, select, textarea { width:100%; padding:7px 8px; background:#0f1218; color:var(--text); border:1px solid var(--line); border-radius:5px; }
-  button { padding:8px 12px; border-radius:5px; border:1px solid var(--line); background:#222836; color:var(--text); cursor:pointer; }
-  button.primary { background:var(--acc); color:#0b0d12; border-color:var(--acc); font-weight:600; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
-  .row { display:flex; gap:8px; } .row > * { flex:1; }
-  .card { border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:10px; }
-  .card h3 { margin:0 0 4px; font-size:15px; }
+  :root {
+    --bg:#101214; --rail:#0b0c0e; --panel:#16191c; --raise:#1d2125; --line:#2a2f35; --text:#e8e6e1;
+    --muted:#9a9790; --dim:#6d6b66; --acc:#e0a63a; --acc-ink:#1a1408; --ok:#6fbf8a; --bad:#e0685e; --warn:#d9b25c;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif;
+         display:grid; grid-template-columns: 188px 1fr; grid-template-rows: 1fr auto; height:100vh; overflow:hidden; }
+  nav { grid-row:1; background:var(--rail); border-right:1px solid var(--line); padding:16px 0; overflow-y:auto; }
+  nav .brand { padding:0 18px 16px; font-weight:700; letter-spacing:.14em; font-size:13px; }
+  nav .brand small { display:block; color:var(--dim); font-weight:400; letter-spacing:.02em; margin-top:2px; }
+  nav button { display:flex; justify-content:space-between; width:100%; text-align:left; background:none; border:0;
+               border-left:2px solid transparent; color:var(--muted); padding:8px 18px; font:inherit; cursor:pointer; }
+  nav button:hover { color:var(--text); background:#14171a; }
+  nav button[aria-current="page"] { color:var(--text); border-left-color:var(--acc); background:#15181b; }
+  nav .badge { font:11px var(--mono); color:var(--acc-ink); background:var(--acc); border-radius:8px; padding:0 6px; }
+  main { grid-row:1; overflow-y:auto; padding:22px 28px 40px; }
+  main > section { display:none; max-width:1180px; }
+  main > section.on { display:block; }
+  h1 { font-size:20px; margin:0 0 4px; font-weight:600; }
+  .lede { color:var(--muted); margin:0 0 18px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin:22px 0 8px; font-weight:600; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:16px; }
+  .cols { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:16px; }
+  label { display:block; margin:10px 0 4px; color:var(--muted); font-size:12px; }
+  input, select, textarea { width:100%; padding:7px 9px; background:#0f1113; color:var(--text); border:1px solid var(--line);
+                            border-radius:4px; font:inherit; }
+  input[type=checkbox] { width:auto; }
+  .row { display:flex; gap:10px; } .row > * { flex:1; }
+  button.btn { padding:7px 13px; border-radius:4px; border:1px solid var(--line); background:var(--raise); color:var(--text);
+               cursor:pointer; font:inherit; }
+  button.btn:hover { border-color:#3a4047; }
+  button.primary { background:var(--acc); color:var(--acc-ink); border-color:var(--acc); font-weight:600; }
+  button.danger { color:var(--bad); border-color:#5a2c28; }
+  button:disabled { opacity:.45; cursor:default; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
   .meta { color:var(--muted); font-size:12px; }
-  .pill { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; border:1px solid var(--line); }
-  .ok { color:var(--ok); border-color:var(--ok); } .bad { color:var(--bad); border-color:var(--bad); }
-  audio { width:100%; margin-top:6px; } img { max-width:100%; border-radius:4px; }
-  table { width:100%; border-collapse:collapse; font-size:12px; } td, th { padding:3px 6px; border-bottom:1px solid var(--line); text-align:left; }
-  pre { white-space:pre-wrap; font-size:11px; color:var(--muted); max-height:160px; overflow:auto; }
-  .grid2 { display:grid; grid-template-columns: 160px 1fr; gap:10px; }
+  .mono { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:0 7px; border-radius:9px; font-size:11px; border:1px solid var(--line); color:var(--muted); }
+  .ok { color:var(--ok); border-color:#2f5a3d; } .bad { color:var(--bad); border-color:#5a2c28; } .warn { color:var(--warn); border-color:#5a4a26; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--dim); font-weight:500; font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:7px 8px; border-bottom:1px solid #20242a; vertical-align:middle; }
+  tr.track:hover td { background:#181c20; }
+  tr.track.playing td { background:#1d1a12; }
+  tr.track.playing td:first-child { box-shadow: inset 2px 0 0 var(--acc); }
+  .playbtn { width:28px; height:28px; border-radius:50%; border:1px solid var(--line); background:var(--raise); color:var(--text); cursor:pointer; }
+  .playbtn:hover { border-color:var(--acc); color:var(--acc); }
+  .toolbar { display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  .toolbar input, .toolbar select { width:auto; min-width:160px; }
+  .job { border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin-bottom:10px; background:var(--panel); }
+  .job header { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .job pre { white-space:pre-wrap; font:11px/1.4 var(--mono); color:var(--muted); margin:8px 0 0; max-height:120px; overflow:auto; }
+  .bar { height:4px; background:#262a30; border-radius:2px; margin-top:8px; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:var(--acc); }
+  .kv { display:grid; grid-template-columns: 210px 1fr; gap:4px 14px; font-size:13px; }
+  .kv div:nth-child(odd) { color:var(--muted); }
+  code, .path { font-family:var(--mono); font-size:12px; background:#0f1113; padding:1px 5px; border-radius:3px; word-break:break-all; }
+  /* transport */
+  footer { grid-column:1 / span 2; grid-row:2; background:#0d0f11; border-top:1px solid var(--line);
+           display:grid; grid-template-columns: 300px 1fr 230px; gap:18px; align-items:center; padding:10px 18px; }
+  .now b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .now span { color:var(--muted); font-size:12px; }
+  .transport { display:flex; flex-direction:column; gap:6px; }
+  .transport .btns { display:flex; justify-content:center; gap:10px; align-items:center; }
+  .tbtn { width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--raise); color:var(--text); cursor:pointer; font-size:13px; }
+  .tbtn.main { width:40px; height:40px; background:var(--acc); color:var(--acc-ink); border-color:var(--acc); font-size:15px; }
+  .seek { display:flex; gap:10px; align-items:center; font:12px var(--mono); color:var(--muted); }
+  .seek input { flex:1; accent-color:var(--acc); padding:0; }
+  .side { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--muted); }
+  .side input[type=range] { accent-color:var(--acc); padding:0; }
+  #perr { color:var(--bad); font-size:12px; min-height:16px; }
+  .spin { display:inline-block; width:10px; height:10px; border:2px solid var(--dim); border-top-color:var(--acc); border-radius:50%; animation:s 0.8s linear infinite; vertical-align:-1px; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation:none; } }
+  @media (max-width: 900px) { body { grid-template-columns: 1fr; } nav { display:flex; overflow-x:auto; padding:6px; grid-row:auto; }
+    nav .brand { display:none; } nav button { width:auto; border-left:0; border-bottom:2px solid transparent; }
+    footer { grid-template-columns: 1fr; grid-column:1; } }
 </style>
 </head>
 <body>
-<header><h1>AUDIOFORGE</h1><span>local procedural audio production · 127.0.0.1 only · nothing is published from here</span></header>
+<nav aria-label="Sections">
+  <div class="brand">AUDIOFORGE<small>local studio · 127.0.0.1</small></div>
+  <button data-tab="studio">Studio</button>
+  <button data-tab="library">Library</button>
+  <button data-tab="jobs">Jobs <span class="badge" id="jobbadge" hidden></span></button>
+  <button data-tab="batch">Batch &amp; album</button>
+  <button data-tab="longform">Long-form</button>
+  <button data-tab="genres">Genres</button>
+  <button data-tab="tools">Audio QA</button>
+  <button data-tab="experiments">Experiments</button>
+  <button data-tab="knowledge">Knowledge</button>
+  <button data-tab="system">System</button>
+</nav>
+
 <main>
-  <div>
-    <section>
-      <h2>New production</h2>
-      <form id="f">
-        <label for="engine">Engine</label>
-        <select id="engine"></select>
-        <div id="presetBox"><label for="preset">Preset / style</label><select id="preset"></select></div>
-        <label for="title">Title (optional)</label><input id="title" placeholder="auto-generated if blank">
-        <label for="brief">Creative brief (notes, stored with the release)</label><textarea id="brief" rows="2"></textarea>
+  <section id="studio">
+    <h1>Studio</h1>
+    <p class="lede">Compose one track or sound. Jobs run one at a time; you can leave this page and the player keeps playing.</p>
+    <div class="cols">
+      <div class="panel">
+        <form id="f">
+          <label for="engine">Engine</label><select id="engine"></select>
+          <div id="presetBox"><label for="preset">Style / preset</label><select id="preset"></select></div>
+          <label for="title">Title (optional)</label><input id="title" placeholder="auto-generated if blank">
+          <label for="brief">Notes (stored with the release)</label><textarea id="brief" rows="2"></textarea>
+          <div class="row">
+            <div><label for="duration">Duration (s)</label><input id="duration" type="number" min="1" max="7200" value="60"></div>
+            <div><label for="variations">Candidates</label><input id="variations" type="number" min="1" max="8" value="3"></div>
+            <div><label for="seed">Seed</label><input id="seed" type="number" value="1"></div>
+          </div>
+          <label><input id="loop" type="checkbox"> Seamless loop</label>
+          <label><input id="video" type="checkbox"> Render video (slower)</label>
+          <details><summary class="meta">Custom ambient layers (JSON)</summary>
+            <textarea id="layers" rows="3" placeholder='[{"type":"rain","gain_db":-6,"density":0.6}]'></textarea></details>
+          <p><button class="btn primary" type="submit">Queue production</button> <button class="btn" type="button" id="savepreset">Save as preset</button> <span id="msg" class="meta" role="status"></span></p>
+        </form>
+      </div>
+      <div class="panel">
+        <h2 style="margin-top:0">How a job runs</h2>
+        <p class="meta">Queued, then rendering each candidate, mastering, QA, encoding (MP3 preview), packaging. The Jobs page shows the real stage, elapsed time, CPU and memory of the process. Cancel stops at the next check; a cancelled job never becomes a release.</p>
+        <h2>Genre engine</h2>
+        <p class="meta" id="genreNote">Loading genre support…</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="library">
+    <h1>Library</h1>
+    <p class="lede">Every finished release on disk, read from the files. Play uses the MP3 preview; switch to the master to hear the lossless file.</p>
+    <div class="toolbar">
+      <input id="q" type="search" placeholder="Search title, genre, job" aria-label="Search library">
+      <select id="fengine" aria-label="Filter by engine"><option value="">all engines</option></select>
+      <label class="meta" style="margin:0"><input type="checkbox" id="useMaster"> play masters (FLAC/WAV)</label>
+      <span class="meta" id="libcount"></span>
+    </div>
+    <table><thead><tr><th></th><th>Title</th><th>Engine / genre</th><th>Length</th><th>Master</th><th>Preview</th><th>QA</th><th>Status</th></tr></thead>
+      <tbody id="lib"><tr><td colspan="8" class="meta">loading…</td></tr></tbody></table>
+  </section>
+
+  <section id="jobs">
+    <h1>Jobs</h1>
+    <p class="lede">Every job on this machine (dashboard, CLI and scripts), from the shared registry in <code>logs/jobs/</code>. Progress bars appear only where the work is countable.</p>
+    <div id="joblist" class="meta">loading…</div>
+  </section>
+
+  <section id="batch">
+    <h1>Batch &amp; album</h1>
+    <p class="lede">Many tracks through the same one-at-a-time queue. Items are fed in as room appears and resume after a restart. Export writes a playlist and CSV that point at the release folders; no audio is copied.</p>
+    <div class="cols">
+      <div class="panel"><h2 style="margin-top:0">Album</h2>
+        <p class="meta">One style and scale. Keys move by fifths with the energy arc (home key at both ends); tempo rises to a climax at about 70 % of the running order, inside the style's own range.</p>
+        <form id="album">
+          <label for="altitle">Title</label><input id="altitle" placeholder="Untitled album">
+          <div class="row">
+            <div><label for="alstyle">Style</label><select id="alstyle" class="stylesel"></select></div>
+            <div><label for="altracks">Tracks</label><input id="altracks" type="number" min="2" max="20" value="6"></div>
+            <div><label for="aldur">Seconds each</label><input id="aldur" type="number" min="10" max="900" value="120"></div>
+          </div>
+          <div class="row"><div><label for="alseed">Seed</label><input id="alseed" type="number" value="1"></div>
+            <div><label for="almood">Mood (metadata)</label><input id="almood" placeholder="optional"></div></div>
+          <p><button class="btn primary" type="submit">Plan and queue album</button> <span id="almsg" class="meta" role="status"></span></p>
+        </form></div>
+      <div class="panel"><h2 style="margin-top:0">Seed batch</h2>
+        <form id="sb">
+          <div class="row">
+            <div><label for="sbstyle">Style</label><select id="sbstyle" class="stylesel"></select></div>
+            <div><label for="sbn">Tracks</label><input id="sbn" type="number" min="1" max="20" value="3"></div>
+            <div><label for="sbdur">Seconds each</label><input id="sbdur" type="number" min="5" max="900" value="60"></div>
+          </div>
+          <label for="sbseed">First seed</label><input id="sbseed" type="number" value="1">
+          <p><button class="btn primary" type="submit">Queue batch</button> <span id="sbmsg" class="meta" role="status"></span></p>
+        </form>
+        <h2>User presets</h2><table><tbody id="presetlist"></tbody></table></div>
+    </div>
+    <p id="bmsg" class="meta" role="status"></p>
+    <div id="batchlist" class="meta">loading…</div>
+  </section>
+
+  <section id="longform">
+    <h1>Long-form</h1>
+    <p class="lede">Newly composed music for hours, in movements with crossfades. Streamed to FLAC with an MP3 preview. About 4–10× realtime on this laptop.</p>
+    <div class="panel" style="max-width:640px">
+      <form id="lf">
         <div class="row">
-          <div><label for="duration">Duration (s)</label><input id="duration" type="number" min="1" max="7200" value="60"></div>
-          <div><label for="variations">Variations</label><input id="variations" type="number" min="1" max="8" value="3"></div>
-          <div><label for="seed">Seed</label><input id="seed" type="number" value="1"></div>
+          <div><label for="lfmode">Mode</label><select id="lfmode"></select></div>
+          <div><label for="lfdur">Duration</label><select id="lfdur"></select></div>
+          <div><label for="lfcustom">Custom minutes</label><input id="lfcustom" type="number" min="1" max="720" placeholder="optional"></div>
         </div>
-        <label><input id="loop" type="checkbox" style="width:auto"> Seamless loop</label>
-        <label><input id="video" type="checkbox" style="width:auto" checked> Render video</label>
-        <label for="layers">Custom layers JSON (optional, overrides preset)</label>
-        <textarea id="layers" rows="3" placeholder='[{"type":"rain","gain_db":-6,"density":0.6},{"type":"drone","gain_db":-20}]'></textarea>
-        <p><button class="primary" type="submit">Generate</button> <span id="msg" class="meta" role="status"></span></p>
+        <div class="row">
+          <div><label for="lfseed">Seed</label><input id="lfseed" type="number" value="1"></div>
+          <div><label for="lftimbre">Instruments</label><select id="lftimbre"><option value="v1">v1 (stable)</option><option value="v2">v2 (challenger)</option></select></div>
+          <div><label for="lfbed">Ambient bed</label><select id="lfbed"><option value="">none</option></select></div>
+        </div>
+        <p><button class="btn primary" type="submit">Queue long-form</button> <span id="lfmsg" class="meta" role="status"></span></p>
       </form>
-    </section>
-    <section><h2>Jobs</h2><div id="jobs" class="meta">none yet</div></section>
-    <section><h2>Improvement</h2>
-      <p class="meta">Runs one bounded experiment from config/improvement-policy.json against the benchmark briefs.</p>
-      <button id="imp">Run 1 improvement cycle</button></section>
-    <section><h2>System</h2><div id="status" class="meta">loading…</div></section>
-  </div>
-  <div>
-    <section><h2>Releases (awaiting your approval)</h2><div id="rel" class="meta">loading…</div></section>
-  </div>
+    </div>
+  </section>
+
+  <section id="genres">
+    <h1>Genres</h1>
+    <p class="lede">Support status comes from rendered demos and tests, not from the list of names.</p>
+    <div id="genretable" class="meta">loading…</div>
+  </section>
+
+  <section id="tools">
+    <h1>Audio QA</h1>
+    <p class="lede">Measured loudness, true peak and loudness range of every release master, with its gate result.</p>
+    <table><thead><tr><th>Release</th><th>LUFS</th><th>True peak dBTP</th><th>LRA LU</th><th>Gate</th><th>Preview length matches master</th></tr></thead><tbody id="qatable"></tbody></table>
+  </section>
+
+  <section id="experiments">
+    <h1>Experiments</h1>
+    <p class="lede">Blind listening pack: score each clip before opening its key. The join is 20 s into each clip.</p>
+    <div id="explist" class="meta">loading…</div>
+  </section>
+
+  <section id="knowledge">
+    <h1>Knowledge</h1>
+    <p class="lede">Measured from the vault files on disk.</p>
+    <div id="know" class="panel meta">loading…</div>
+  </section>
+
+  <section id="system">
+    <h1>System</h1>
+    <div id="sys" class="panel meta">loading…</div>
+    <h2>Zero-cost report</h2>
+    <div id="status" class="panel meta">loading…</div>
+  </section>
 </main>
+
+<footer aria-label="Player">
+  <div class="now"><b id="ptitle">Nothing playing</b><span id="psub">Choose a track in the Library</span></div>
+  <div class="transport">
+    <div class="btns">
+      <button class="tbtn" id="prev" aria-label="Previous track" title="Previous">&#9198;</button>
+      <button class="tbtn main" id="pp" aria-label="Play" title="Play / pause">&#9654;</button>
+      <button class="tbtn" id="next" aria-label="Next track" title="Next">&#9197;</button>
+      <span id="pbuf" class="meta" hidden><span class="spin"></span> buffering</span>
+    </div>
+    <div class="seek"><span id="tcur">0:00</span><input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek"><span id="tdur">0:00</span></div>
+  </div>
+  <div class="side">
+    <label style="margin:0">Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></label>
+    <span id="psrc" class="mono"></span>
+    <span id="perr" role="alert"></span>
+  </div>
+  <audio id="player" preload="metadata"></audio>
+</footer>
+
 <script>
+"use strict";
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (s) => { if (!isFinite(s)) return "0:00"; s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+const mb = (b) => b == null ? "" : b > 2**30 ? `${(b / 2**30).toFixed(2)} GB` : `${(b / 2**20).toFixed(1)} MB`;
+async function j(url, opts) {
+  const r = await fetch(url, { ...opts, headers: { "Content-Type": "application/json", ...(opts?.headers || {}) } });
+  const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`); return b;
+}
+const fileUrl = (dir, f) => `/files/${dir}/${f.split("/").map(encodeURIComponent).join("/")}`;
+
+/* ---------- navigation: sections are shown/hidden, never rebuilt, so the player is never touched ---------- */
+let TAB = "library";
+const loaders = {};
+function show(tab) {
+  TAB = tab;
+  document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("on", s.id === tab));
+  document.querySelectorAll("nav button").forEach((b) => b.toggleAttribute("aria-current", false));
+  document.querySelector(`nav button[data-tab="${tab}"]`).setAttribute("aria-current", "page");
+  history.replaceState(null, "", `#${tab}`);
+  loaders[tab]?.();
+}
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => show(b.dataset.tab));
+
+/* ---------- player: ONE persistent <audio> element, outside every re-rendered region ---------- */
+const A = $("player");
+let QUEUE = [], IDX = -1, seeking = false;
+A.volume = +localStorage.getItem("vol") || 0.8; $("vol").value = A.volume;
+$("vol").oninput = () => { A.volume = +$("vol").value; localStorage.setItem("vol", A.volume); };
+function srcFor(t) {
+  const useMaster = $("useMaster").checked;
+  if (t.asset) return { url: fileUrl(t.relDir, t.asset), label: `asset · ${t.asset.split(".").pop().toUpperCase()}` };
+  const m = t.master, p = t.preview;
+  if ((useMaster || !p?.ok) && m?.ok && m.browser_playable) return { url: fileUrl(t.relDir, m.file), label: `master · ${m.format} ${m.bit_depth || ""}-bit · ${mb(m.size_bytes)}` };
+  if (p?.ok) return { url: fileUrl(t.relDir, p.file), label: `preview · MP3 · ${mb(p.size_bytes)}` };
+  return null;
+}
+function playAt(i) {
+  if (i < 0 || i >= QUEUE.length) return;
+  IDX = i; const t = QUEUE[i], s = srcFor(t);
+  $("perr").textContent = "";
+  if (!s) { $("perr").textContent = "No playable file for this release (master and preview missing or unreadable)."; return; }
+  A.src = s.url; A.play().catch((e) => { if (e.name !== "AbortError") $("perr").textContent = `Play refused: ${e.message}`; });
+  $("ptitle").textContent = t.title; $("psub").textContent = `${t.genre || t.engine || ""} · ${IDX + 1} of ${QUEUE.length} in queue`;
+  $("psrc").textContent = s.label; markPlaying();
+}
+function markPlaying() { const cur = QUEUE[IDX]?.key;
+  document.querySelectorAll("tr.track").forEach((r) => r.classList.toggle("playing", r.dataset.key === cur)); }
+$("pp").onclick = () => { if (!A.src) { if (VISIBLE.length) { QUEUE = VISIBLE.slice(); playAt(0); } return; } A.paused ? A.play().catch(() => {}) : A.pause(); };
+$("next").onclick = () => playAt(IDX + 1);
+$("prev").onclick = () => (A.currentTime > 3 ? (A.currentTime = 0) : playAt(IDX - 1));
+A.addEventListener("play", () => { $("pp").innerHTML = "&#10074;&#10074;"; $("pp").setAttribute("aria-label", "Pause"); });
+A.addEventListener("pause", () => { $("pp").innerHTML = "&#9654;"; $("pp").setAttribute("aria-label", "Play"); });
+A.addEventListener("loadedmetadata", () => { $("seek").max = A.duration || 0; $("tdur").textContent = fmt(A.duration); });
+A.addEventListener("timeupdate", () => { if (!seeking) { $("seek").value = A.currentTime; } $("tcur").textContent = fmt(A.currentTime); });
+A.addEventListener("waiting", () => $("pbuf").hidden = false);
+/* Stall watchdog. 2026-12-07 tests: the server answered every range request in under 1 s, but the browser
+   sometimes sent no request for 6-27 s after a start or seek (mostly in a background tab). If playback has
+   not resumed 4 s after a start or seek, reload the same source at the same position. At most 2 kicks per start. */
+let KICK = null, KICKS = 0;
+function armWatchdog() {
+  clearTimeout(KICK);
+  KICK = setTimeout(() => {
+    if (A.paused && !A.autoplayWanted) return;
+    if (A.readyState >= 3 && !A.seeking) return;  // HAVE_FUTURE_DATA: it is moving
+    if (KICKS >= 2) { $("perr").textContent = "Still buffering: the browser is not fetching. Press play again."; return; }
+    KICKS += 1; const t = A.currentTime; const src = A.currentSrc;
+    console.info(`[player] stall ${KICKS}: reloading at ${t.toFixed(1)} s`);
+    A.dataset.kick = "1"; A.src = src; A.currentTime = t; A.play().catch(() => {}); armWatchdog();
+  }, 4000);
+}
+["loadstart", "seeking"].forEach((ev) => A.addEventListener(ev, armWatchdog));
+A.addEventListener("loadstart", () => { if (A.dataset.kick) delete A.dataset.kick; else KICKS = 0; });
+A.addEventListener("playing", () => { clearTimeout(KICK); KICKS = 0; });
+A.addEventListener("seeked", () => { if (A.readyState >= 3) clearTimeout(KICK); });
+A.addEventListener("play", () => { A.autoplayWanted = true; });
+A.addEventListener("pause", () => { A.autoplayWanted = false; });
+["playing", "canplay", "pause", "ended", "error"].forEach((ev) => A.addEventListener(ev, () => $("pbuf").hidden = true));
+A.addEventListener("ended", () => { if (IDX + 1 < QUEUE.length) playAt(IDX + 1); });
+$("seek").addEventListener("input", () => { seeking = true; $("tcur").textContent = fmt(+$("seek").value); });
+$("seek").addEventListener("change", () => { A.currentTime = +$("seek").value; seeking = false; });
+A.addEventListener("error", async () => {
+  const codes = { 1: "aborted", 2: "network error", 3: "decode error (file corrupt or codec unsupported)", 4: "format not supported or file not found" };
+  let why = codes[A.error?.code] || "unknown error";
+  try { const r = await fetch(A.src, { method: "HEAD" }); if (r.status === 404) why = "file not found on disk (404)"; else if (!r.ok) why = `server returned ${r.status}`; } catch { why += " (server unreachable)"; }
+  $("perr").textContent = `Playback failed: ${why}. ${QUEUE[IDX]?.title || ""}`;
+});
+document.addEventListener("keydown", (e) => { if (e.code === "Space" && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); $("pp").click(); } });
+
+/* ---------- library: rebuilt only when the server's library version changes ---------- */
+let LIB = [], LIBV = null, LIBHIDDEN = 0, VISIBLE = [];
+function tracksOf(r) {
+  const relDir = `releases/${r.dir.split(/[\\/]/).pop()}`;  // the release folder, served under /files/releases/
+  if (r.assets?.length && !r.master) return r.assets.map((a) => ({ ...r, relDir, asset: a, title: `${r.title} · ${a.split("/").pop()}`, key: `${r.job}/${a}` }));
+  return [{ ...r, relDir, key: r.job }];
+}
+async function loadLibrary(force) {
+  const d = await j("/api/library");
+  if (!force && d.version === LIBV) return;
+  LIBV = d.version; LIB = d.releases; LIBHIDDEN = d.cancelled_hidden || 0;
+  const engines = [...new Set(LIB.map((r) => r.engine).filter(Boolean))].sort();
+  const fe = $("fengine"), cur = fe.value; fe.length = 1; engines.forEach((e) => fe.add(new Option(e, e))); fe.value = cur;
+  renderLibrary(); renderQA();
+}
+function metaLine(m) { if (!m) return "";
+  const bits = [m.album && `${m.album}${m.track_number ? ` · ${m.track_number}/${m.track_count || "?"}` : ""}`,
+                m.bpm && `${m.bpm} BPM`, m.key, m.mood, m.preset_name && `preset ${m.preset_name} v${m.preset_version}`].filter(Boolean);
+  return bits.length ? `<br>${esc(bits.join(" · "))}` : ""; }
+function renderLibrary() {
+  const q = $("q").value.toLowerCase(), fe = $("fengine").value;
+  const rows = LIB.filter((r) => (!fe || r.engine === fe) && (!q || `${r.title} ${r.genre} ${r.job} ${r.mode}`.toLowerCase().includes(q)));
+  VISIBLE = rows.flatMap(tracksOf).filter((t) => t.asset || srcFor(t));
+  $("libcount").textContent = `${rows.length} releases · ${VISIBLE.length} playable tracks` +
+    (LIBHIDDEN ? ` · ${LIBHIDDEN} cancelled renders hidden (partial files kept on disk)` : "");
+  $("lib").innerHTML = rows.flatMap(tracksOf).map((t) => {
+    const m = t.master, p = t.preview, playable = t.asset || srcFor(t);
+    const qa = t.qa?.passed == null ? "" : t.qa.passed ? '<span class="pill ok">pass</span>' : '<span class="pill bad">fail</span>';
+    const st = t.status || ""; const cls = /REJECT|BLOCK|FAIL|CANCEL/.test(st) ? "bad" : /APPROVED/.test(st) ? "ok" : "";
+    return `<tr class="track" data-key="${esc(t.key)}"><td>${playable ? `<button class="playbtn" data-key="${esc(t.key)}" aria-label="Play ${esc(t.title)}">&#9654;</button>` : '<span class="pill bad" title="no playable file">none</span>'}</td>
+      <td><b>${esc(t.title)}</b><div class="meta mono">${esc(t.job)}${t.seed != null ? ` · seed ${esc(t.seed)}` : ""}${metaLine(t.meta)}</div></td>
+      <td>${esc(t.engine)}<div class="meta">${esc(t.genre || "")}</div></td>
+      <td class="mono">${t.duration_s ? fmt(t.duration_s) : ""}</td>
+      <td class="meta">${m ? (m.ok ? `${esc(m.format)} · ${mb(m.size_bytes)}` : `<span class="bad">${esc(m.error)}</span>`) : t.asset ? "asset" : "—"}</td>
+      <td class="meta">${p ? (p.ok ? `MP3 · ${mb(p.size_bytes)}` : `<span class="bad">${esc(p.error)}</span>`) : "—"}</td>
+      <td>${qa}</td><td><span class="pill ${cls}">${esc(st.replaceAll("_", " ").toLowerCase())}</span></td></tr>`;
+  }).join("") || '<tr><td colspan="8" class="meta">no releases match</td></tr>';
+  markPlaying();
+}
+$("lib").addEventListener("click", (e) => { const b = e.target.closest("button.playbtn"); if (!b) return;
+  QUEUE = VISIBLE.slice(); playAt(QUEUE.findIndex((t) => t.key === b.dataset.key)); });
+$("q").oninput = renderLibrary; $("fengine").onchange = renderLibrary;
+$("useMaster").onchange = () => { if (IDX >= 0) { const t = A.currentTime, was = !A.paused; playAt(IDX); A.addEventListener("loadedmetadata", () => { A.currentTime = t; if (!was) A.pause(); }, { once: true }); } };
+function renderQA() {
+  $("qatable").innerHTML = LIB.filter((r) => r.qa && r.qa.lufs != null).map((r) => `<tr><td>${esc(r.title)}<div class="meta mono">${esc(r.job)}</div></td>
+    <td class="mono">${r.qa.lufs}</td><td class="mono">${r.qa.true_peak_dbtp}</td><td class="mono">${r.qa.lra_lu ?? ""}</td>
+    <td>${r.qa.passed ? '<span class="pill ok">pass</span>' : '<span class="pill bad">fail</span>'}</td>
+    <td>${r.preview_matches_master == null ? "—" : r.preview_matches_master ? '<span class="pill ok">yes</span>' : '<span class="pill bad">no</span>'}</td></tr>`).join("");
+}
+loaders.library = () => loadLibrary(false).catch((e) => $("lib").innerHTML = `<tr><td colspan="8" class="bad">${esc(e.message)}</td></tr>`);
+loaders.tools = loaders.library;
+
+/* ---------- jobs ---------- */
+const STATE = { queued: "queued", running: "running", done: "completed", failed: "failed", cancelled: "cancelled", died: "interrupted" };
+function jobCard(x) {
+  const st = x.cancel_requested && ["queued", "running"].includes(x.state) ? "cancellation requested" : STATE[x.state] || x.state;
+  const cls = x.state === "done" ? "ok" : ["failed", "died"].includes(x.state) ? "bad" : x.state === "cancelled" ? "warn" : "";
+  const pr = x.process, cpu = pr && x.elapsed_s ? `${Math.round(100 * pr.cpu_s / x.elapsed_s)} % avg CPU` : "";
+  return `<div class="job"><header><b>${esc(x.title)}</b> <span class="pill ${cls}">${esc(st)}</span>
+      ${x.stage && x.state === "running" ? `<span class="pill">${esc(x.stage)}</span>` : ""}
+      ${x.queue_position ? `<span class="meta">queue position ${x.queue_position}</span>` : ""}
+      <span class="meta mono">${esc(x.id)} · ${esc(x.kind)}${x.elapsed_s != null ? ` · ${fmt(x.elapsed_s)} elapsed` : ""}${pr ? ` · ${pr.rss_mb} MB RAM · ${cpu}` : ""}</span>
+      ${x.cancellable && !x.cancel_requested ? `<button class="btn danger cx" data-id="${esc(x.id)}" style="margin-left:auto">Cancel</button>` : ""}</header>
+    ${x.fraction != null && x.state === "running" ? `<div class="bar" title="${Math.round(x.fraction * 100)} % of the work done"><i style="width:${(x.fraction * 100).toFixed(1)}%"></i></div>` : ""}
+    ${x.waiting ? `<div class="meta warn">waiting: ${esc(x.waiting)}</div>` : ""}
+    <pre>${esc((x.progress || []).slice(-4).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${(x.outputs || []).length ? "\noutput: " + esc(x.outputs.join(", ")) : ""}</pre></div>`;
+}
+let JOBSIG = "";
+async function loadJobs() {
+  const js = await j("/api/jobs");
+  const active = js.filter((x) => ["queued", "running"].includes(x.state)).length;
+  $("jobbadge").hidden = !active; $("jobbadge").textContent = active;
+  if (TAB === "jobs") { const sig = JSON.stringify(js); if (sig !== JOBSIG) { JOBSIG = sig; $("joblist").innerHTML = js.map(jobCard).join("") || "no jobs yet"; } }
+  if (js.some((x) => x.state === "done" && x.finished && Date.now() / 1000 - x.finished < 10)) loadLibrary(false);
+}
+$("joblist").addEventListener("click", async (e) => { const b = e.target.closest("button.cx"); if (!b) return;
+  b.disabled = true; try { await j(`/api/jobs/${encodeURIComponent(b.dataset.id)}/cancel`, { method: "POST", body: "{}" }); } catch (err) { alert(err.message); } loadJobs(); });
+loaders.jobs = () => { JOBSIG = ""; loadJobs(); };
+
+/* ---------- forms ---------- */
 let OPT = null;
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-async function j(url, opts) { const r = await fetch(url, opts); const b = await r.json(); if (!r.ok) throw new Error(b.error || r.status); return b; }
-function fillPresets() {
-  const e = $("engine").value, s = $("preset"); s.innerHTML = "";
+function fillPresets() { const e = $("engine").value, s = $("preset"); s.innerHTML = "";
   const list = e === "music" ? OPT.styles : e === "game" ? [] : OPT.presets[e];
-  $("presetBox").style.display = list.length ? "" : "none";
-  list.forEach((p) => s.add(new Option(p, p)));
-}
-async function init() {
-  OPT = await j("/api/options");
-  OPT.engines.forEach((e) => $("engine").add(new Option(e, e)));
-  $("engine").value = "ambient"; fillPresets();
-  $("engine").onchange = fillPresets;
-  refresh(); setInterval(refresh, 2500); status();
-}
-$("f").onsubmit = async (ev) => {
-  ev.preventDefault();
-  const e = $("engine").value;
+  $("presetBox").style.display = list.length ? "" : "none"; list.forEach((p) => s.add(new Option(p, p))); }
+function studioBrief() { const e = $("engine").value;
   const b = { engine: e, duration: +$("duration").value, variations: +$("variations").value, seed: +$("seed").value,
               loop: $("loop").checked, video: $("video").checked, notes: $("brief").value };
   if ($("title").value) b.title = $("title").value;
   if (e === "music") b.style = $("preset").value; else if (e !== "game") b.preset = $("preset").value;
-  if ($("layers").value.trim()) { try { b.layers = JSON.parse($("layers").value); } catch { $("msg").textContent = "layers JSON is invalid"; return; } }
-  try { const r = await j("/api/jobs", { method: "POST", body: JSON.stringify(b) }); $("msg").textContent = `queued job ${r.id}`; refresh(); }
-  catch (err) { $("msg").textContent = err.message; }
-};
-$("imp").onclick = async () => { try { await j("/api/improve", { method: "POST", body: '{"cycles":1}' }); refresh(); } catch (e) { alert(e.message); } };
-async function review(job, ok) {
-  const reason = prompt(ok ? "Approval note (optional)" : "Reason for rejection");
-  if (reason === null) return;
-  try { await j(`/api/releases/${encodeURIComponent(job)}/${ok ? "approve" : "reject"}`, { method: "POST", body: JSON.stringify({ reason }) }); refresh(); }
-  catch (e) { alert(e.message); }
+  if ($("layers").value.trim()) { try { b.layers = JSON.parse($("layers").value); } catch { throw new Error("layers JSON is invalid"); } }
+  return b; }
+$("f").onsubmit = async (ev) => { ev.preventDefault();
+  try { const r = await j("/api/jobs", { method: "POST", body: JSON.stringify(studioBrief()) }); $("msg").textContent = `queued: ${r.id}`; loadJobs(); }
+  catch (err) { $("msg").textContent = err.message; } };
+$("savepreset").onclick = async () => { const name = prompt("Preset name (lowercase, digits, - _). Saving again adds a new version.");
+  if (!name) return;
+  try { const r = await j("/api/presets", { method: "POST", body: JSON.stringify({ name, brief: studioBrief() }) }); $("msg").textContent = `saved preset ${r.name} v${r.version}`; }
+  catch (err) { $("msg").textContent = err.message; } };
+
+/* ---------- batches, albums, presets ---------- */
+const BSTATE = { pending: "", queued: "", running: "", done: "ok", failed: "bad", cancelled: "warn", duplicate: "warn" };
+async function loadBatches() {
+  const bs = await j("/api/batches");
+  $("batchlist").innerHTML = bs.map((b) => { const c = {}; b.items.forEach((i) => c[i.state] = (c[i.state] || 0) + 1);
+    return `<div class="panel"><header style="display:flex;gap:.5rem;align-items:baseline"><b>${esc(b.name)}</b><span class="meta">${esc(b.kind)} · ${esc(b.state)} · ${Object.entries(c).map(([k, v]) => `${v} ${k}`).join(", ")}</span>
+      <span style="margin-left:auto"></span>${b.state === "active" ? `<button class="btn danger bx" data-id="${esc(b.id)}">Cancel all</button>` : ""}
+      <button class="btn bexp" data-id="${esc(b.id)}">Export playlist + CSV</button></header>
+      <table><tbody>${b.items.map((i) => `<tr><td class="mono">${i.n}</td><td>${esc(i.brief.title || i.brief.style || i.brief.preset || "")}</td>
+        <td class="mono">${esc(i.brief.tempo ? i.brief.tempo + " BPM" : "")} ${i.brief.key_root != null ? "key " + i.brief.key_root : ""} · seed ${i.brief.seed}</td>
+        <td><span class="pill ${BSTATE[i.state] || ""}">${esc(i.state)}</span>${i.release ? ` <span class="meta mono">${esc(i.release)}</span>` : ""}</td>
+        <td>${["pending", "queued", "running"].includes(i.state) ? `<button class="btn bx1" data-id="${esc(b.id)}" data-n="${i.n}">Cancel</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`; }).join("") || "no batches yet";
+  const ps = await j("/api/presets");
+  $("presetlist").innerHTML = ps.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td class="mono">v${p.versions.at(-1)} (${p.versions.length} versions)</td>
+    <td class="mono">${esc(p.latest.brief.engine)} ${esc(p.latest.brief.style || p.latest.brief.preset || "")}</td>
+    <td>${p.versions.length > 1 ? `<button class="btn prest" data-name="${esc(p.name)}" data-v="${p.versions.at(-2)}">Restore v${p.versions.at(-2)}</button>` : ""}
+    <button class="btn pbatch" data-name="${esc(p.name)}">Batch of 3 seeds</button></td></tr>`).join("") || `<tr><td class="meta">No user presets yet. Use “Save as preset” in Studio.</td></tr>`;
 }
-function fileUrl(job, f) { return `/files/releases/${encodeURIComponent(job)}/${f.split("/").map(encodeURIComponent).join("/")}`; }
-async function refresh() {
-  const jobs = await j("/api/jobs");
-  $("jobs").innerHTML = jobs.length ? jobs.map((x) => `<div class="card"><b>#${x.id}</b> ${esc(x.kind)} · <span class="pill ${x.state==="done"?"ok":x.state==="failed"?"bad":""}">${esc(x.state)}</span>
-    <pre>${esc((x.progress || []).slice(-4).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${x.result ? "\n" + esc(JSON.stringify(x.result)) : ""}</pre></div>`).join("") : "none yet";
-  const rel = await j("/api/releases");
-  $("rel").innerHTML = rel.length ? rel.map((r) => {
-    const f = r.files || {};
-    const cls = r.status.includes("REJECT") || r.status === "BLOCKED" || r.status === "FAILED_QA" ? "bad" : "ok";
-    const audio = f.mp3 || f.master_wav;
-    const cands = (r.candidates || []).map((c) => `<tr><td>${c.seed}</td><td>${c.score}</td><td>${c.passed ? "pass" : "fail"}</td><td>${esc((c.failures || []).join("; "))}</td></tr>`).join("");
-    const sfx = (r.assets || []).map((a) => a.file ? `<div class="meta">${esc(a.asset)} · ${a.duration_s}s<audio controls preload="none" src="${fileUrl(r.job, a.file)}"></audio></div>` : `<div class="bad">${esc(a.asset)} failed QA</div>`).join("");
-    return `<div class="card"><div class="grid2"><div>${f.artwork ? `<img alt="artwork for ${esc(r.title)}" src="${fileUrl(r.job, f.artwork)}">` : ""}</div><div>
-      <h3>${esc(r.title)}</h3><div class="meta">${esc(r.engine)} · ${esc(r.job)} · <span class="pill ${cls}">${esc(r.status)}</span> · rights ${r.rights === false ? "FAILED" : "ok"}</div>
-      ${r.qa ? `<div class="meta">${r.qa.integrated_lufs} LUFS · ${r.qa.true_peak_dbtp} dBTP · ${r.qa.duration_s}s · LRA ${r.qa.loudness_range_lu} LU · clicks ${r.qa.click_events}</div>` : ""}
-      ${audio ? `<audio controls preload="none" src="${fileUrl(r.job, audio)}"></audio>` : ""}${sfx}
-      <div class="meta">${Object.entries(f).filter(([k]) => k !== "stems").map(([k, v]) => `<a href="${fileUrl(r.job, v)}" style="color:var(--acc)">${esc(k)}</a>`).join(" · ")}</div>
-      ${cands ? `<details><summary class="meta">compare ${r.candidates.length} candidates</summary><table><tr><th>seed</th><th>score</th><th>QA</th><th>issues</th></tr>${cands}</table></details>` : ""}
-      ${r.release_ready ? `<p><button onclick="review('${esc(r.job)}', true)">Approve</button> <button onclick="review('${esc(r.job)}', false)">Reject</button></p>` : ""}
-    </div></div></div>`;
-  }).join("") : "no releases yet";
-}
-async function status() {
-  const s = await j("/api/status");
-  $("status").innerHTML = `<div>Additional spend: <b>${esc(s.cost.additional_spend)}</b> · paid API calls: ${s.cost.paid_apis_called}</div>
-    <table>${Object.entries(s.cost.components).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>
-    <div>Disk free: ${s.health.disk_free_gb} GB · releases: ${s.health.releases} · OmniRoute port open: ${s.omniroute.local_port_20128_open}</div>`;
+async function post(url, body, out) { try { const r = await j(url, { method: "POST", body: JSON.stringify(body || {}) }); $(out).textContent = r.dir ? `exported ${r.tracks} tracks to ${r.dir}` : "ok"; } catch (err) { $(out).textContent = err.message; } loadBatches(); }
+$("batch").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return;
+  if (b.classList.contains("bx")) post(`/api/batches/${b.dataset.id}/cancel`, {}, "bmsg");
+  if (b.classList.contains("bx1")) post(`/api/batches/${b.dataset.id}/cancel`, { n: +b.dataset.n }, "bmsg");
+  if (b.classList.contains("bexp")) post(`/api/batches/${b.dataset.id}/export`, {}, "bmsg");
+  if (b.classList.contains("prest")) post(`/api/presets/${b.dataset.name}/restore`, { version: +b.dataset.v }, "bmsg");
+  if (b.classList.contains("pbatch")) post("/api/batches", { preset: b.dataset.name, name: `${b.dataset.name} × 3`, seeds: [1, 2, 3] }, "bmsg"); });
+$("album").onsubmit = async (ev) => { ev.preventDefault();
+  const a = { title: $("altitle").value || "Untitled album", style: $("alstyle").value, tracks: +$("altracks").value, duration: +$("aldur").value, seed: +$("alseed").value };
+  if ($("almood").value) a.mood = $("almood").value;
+  try { const r = await j("/api/batches", { method: "POST", body: JSON.stringify({ album: a }) }); $("almsg").textContent = `album planned: ${r.items.length} tracks (${r.id})`; loadBatches(); }
+  catch (err) { $("almsg").textContent = err.message; } };
+$("sb").onsubmit = async (ev) => { ev.preventDefault(); const n = +$("sbn").value, s0 = +$("sbseed").value;
+  const items = Array.from({ length: n }, (_, i) => ({ engine: "music", style: $("sbstyle").value, duration: +$("sbdur").value, seed: s0 + i, variations: 2 }));
+  try { const r = await j("/api/batches", { method: "POST", body: JSON.stringify({ name: `${$("sbstyle").value} × ${n}`, items }) }); $("sbmsg").textContent = `batch queued: ${r.id}`; loadBatches(); }
+  catch (err) { $("sbmsg").textContent = err.message; } };
+loaders.batch = () => loadBatches().catch((e) => $("batchlist").textContent = e.message);
+$("lf").onsubmit = async (ev) => { ev.preventDefault(); const minutes = +$("lfcustom").value || +$("lfdur").value;
+  const b = { mode: $("lfmode").value, minutes, seed: +$("lfseed").value, timbre: $("lftimbre").value, bed: $("lfbed").value || null };
+  try { const r = await j("/api/longform", { method: "POST", body: JSON.stringify(b) }); $("lfmsg").textContent = `queued: ${r.id} (${minutes} min)`; loadJobs(); }
+  catch (err) { $("lfmsg").textContent = err.message; } };
+
+/* ---------- genres, experiments, knowledge, system (loaded when opened) ---------- */
+loaders.genres = async () => { try { const g = await j("/api/genres");
+  $("genretable").innerHTML = `<p class="meta">Status is computed from the real library: Experimental (no preset or no demo) · Partial · Tested (≥ 3 seeds, all QA passed, groove test) · Production-ready (Tested + a human approved a demo). QA measures cleanliness, not genre feel.</p>
+  <table><thead><tr><th>Genre</th><th>Family</th><th>BPM</th><th>Preset</th><th>Demos (seeds)</th><th>QA passed</th><th>Status</th></tr></thead><tbody>${g.genres.map((x) =>
+    `<tr><td><b>${esc(x.name)}</b><div class="meta">${esc(x.summary || "")}</div></td><td>${esc(x.family)}</td>
+     <td class="mono" title="${esc(x.bpm_source)}">${esc(x.bpm?.join("–") || "—")}<div class="meta">${esc(x.bpm_status)}</div></td>
+     <td class="mono">${esc(x.preset || "—")}</td><td class="mono">${x.demos} (${x.seeds})</td><td class="mono">${x.demos ? `${x.qa_passed}/${x.demos}` : "—"}</td>
+     <td><span class="pill ${x.status === "Tested" || x.status === "Production-ready" ? "ok" : "warn"}">${esc(x.status)}</span></td></tr>`).join("")}</tbody></table>`;
+  } catch (e) { $("genretable").textContent = e.message; } };
+loaders.experiments = async () => { try { const x = await j("/api/experiments");
+  $("explist").innerHTML = x.packs.map((p) => `<h2>${esc(p.name)}</h2><p class="meta">Score sheet: <span class="path">${esc(p.sheet)}</span> · key: <span class="path">${esc(p.key)}</span> (open after scoring)</p>
+    <table><tbody>${p.clips.map((c) => `<tr class="track" data-key="${esc(c.rel)}"><td><button class="playbtn xp" data-rel="${esc(c.rel)}" data-title="${esc(c.name)}" aria-label="Play ${esc(c.name)}">&#9654;</button></td><td class="mono">${esc(c.name)}</td></tr>`).join("")}</tbody></table>`).join("") || "no listening packs";
+  } catch (e) { $("explist").textContent = e.message; } };
+$("explist").addEventListener("click", (e) => { const b = e.target.closest("button.xp"); if (!b) return;
+  const all = [...$("explist").querySelectorAll("button.xp")].map((x) => ({ key: x.dataset.rel, title: x.dataset.title, engine: "listening pack", relDir: x.dataset.rel.split("/").slice(0, -1).join("/"), asset: x.dataset.rel.split("/").pop() }));
+  QUEUE = all; playAt(all.findIndex((t) => t.key === b.dataset.rel)); });
+loaders.knowledge = async () => { try { const k = await j("/api/knowledge"), g = k.graph || {};
+  $("know").innerHTML = `<div class="kv">
+    <div>Vault folder</div><div><span class="path">${esc(k.vault)}</span> ${k.exists ? '<span class="pill ok">exists</span>' : '<span class="pill bad">missing</span>'}</div>
+    <div>Notes in the whole vault</div><div class="mono">${k.vault_notes_total}</div>
+    <div>Opened in Obsidian</div><div>${k.registered_in_obsidian ? '<span class="pill ok">registered</span>' : '<span class="pill bad">not registered</span> Obsidian currently knows: ' + k.obsidian_vaults.map((v) => `<span class="path">${esc(v.path)}</span>`).join(", ")}</div>
+    <div>AudioForge home note</div><div><span class="path">${esc(k.home_note)}</span></div>
+    <div>AudioForge notes</div><div class="mono">${g.notes} notes · ${mb(g.bytes)} · ${g.links} links (${g.resolved_links} resolve)</div>
+    <div>Graph health</div><div class="mono">${g.broken_links} broken · ${g.orphans} orphans · ${g.placeholders} placeholder notes · ${g.linked_notes} linked notes</div>
+    <div>Main hubs</div><div>${(g.hubs || []).map((h) => `${esc(h.note.split(/[\\/]/).pop())} (${h.inbound})`).join(" · ")}</div></div>
+    ${k.registered_in_obsidian ? "" : `<h2>Open it in Obsidian</h2><p>Obsidian → vault switcher (bottom-left) → <b>Manage vaults</b> → <b>Open folder as vault</b> → choose <span class="path">${esc(k.vault)}</span>. Then open <b>AudioForge Index</b> and the graph view (Ctrl+G).</p>`}`;
+  } catch (e) { $("know").textContent = e.message; } };
+loaders.system = async () => { try { const s = await j("/api/system"), r = s.resources, d = s.dashboard;
+  $("sys").innerHTML = `<div class="kv"><div>Memory headroom (commit)</div><div class="mono">${r.memory_headroom_gb} GB (a render needs ≥ ${r.min_headroom_gb_for_render})</div>
+    <div>Physical RAM free</div><div class="mono">${r.free_ram_gb} GB</div><div>Disk free</div><div class="mono">${r.disk_free_gb} GB</div>
+    <div>Dashboard process</div><div class="mono">pid ${d.pid}${d.process ? ` · ${d.process.rss_mb} MB RAM · ${d.process.cpu_s} s CPU` : ""}</div>
+    <div>Running renders</div><div class="mono">${s.jobs.filter((x) => x.state === "running").length}</div></div>`;
+  const st = await j("/api/status");
+  $("status").innerHTML = `<div>Additional spend: <b>${esc(st.cost.additional_spend)}</b> · paid API calls: ${st.cost.paid_apis_called}</div>
+    <table>${Object.entries(st.cost.components).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>
+    <div class="meta">OmniRoute port open: ${st.omniroute.local_port_20128_open}</div>`;
+  } catch (e) { $("sys").textContent = e.message; } };
+
+/* ---------- start: light polling, paused while the page is hidden ---------- */
+async function init() {
+  OPT = await j("/api/options");
+  OPT.engines.forEach((e) => $("engine").add(new Option(e, e))); $("engine").value = "music"; fillPresets(); $("engine").onchange = fillPresets;
+  document.querySelectorAll(".stylesel").forEach((s) => OPT.styles.forEach((p) => s.add(new Option(p, p))));
+  Object.keys(OPT.longform).forEach((m) => $("lfmode").add(new Option(m, m)));
+  const fillDur = () => { const s = $("lfdur"); s.innerHTML = ""; OPT.longform[$("lfmode").value].forEach((n) => s.add(new Option(n >= 60 ? `${n / 60} h` : `${n} min`, n))); };
+  $("lfmode").onchange = fillDur; fillDur(); OPT.beds.forEach((b) => $("lfbed").add(new Option(b, b)));
+  j("/api/genres").then((g) => $("genreNote").textContent = `${g.genres.length} genres in the taxonomy; ${g.genres.filter((x) => x.status !== "planned").length} have an engine profile. See Genres.`).catch(() => $("genreNote").textContent = "");
+  const h = location.hash.slice(1); show(h && document.querySelector(`main > section#${CSS.escape(h)}`) ? h : "library");
+  loadLibrary(true).catch(() => {}); loadJobs().catch(() => {});
+  setInterval(() => { if (!document.hidden) loadJobs().catch(() => {}); }, 2500);
+  setInterval(() => { if (!document.hidden && TAB === "batch") loadBatches().catch(() => {}); }, 5000);
+  setInterval(() => { if (!document.hidden && (TAB === "library" || TAB === "tools")) loadLibrary(false).catch(() => {}); }, 15000);
 }
 init();
 </script>

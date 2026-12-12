@@ -21,8 +21,16 @@ $py = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 
 if (-not (Test-Path $py)) {
   Write-Host "First run: creating a local virtual environment in .venv (no global installs)..."
-  $base = (Get-Command py -ErrorAction SilentlyContinue)
-  if ($base) { & py -3 -m venv .venv } else { & python -m venv .venv }
+  # `py -3` picks the newest Python, which may be a pre-release without NumPy/SciPy wheels.
+  # Use the first stable 3.11-3.13 the launcher knows; fall back to `python` otherwise.
+  # (`py -0p` lists installed runtimes on stdout; probing with `py -3.x` would write to stderr,
+  # which PowerShell 5.1 turns into a terminating error under ErrorActionPreference=Stop.)
+  $ver = $null
+  if (Get-Command py -ErrorAction SilentlyContinue) {
+    $installed = (& py -0p) -join "`n"
+    foreach ($v in "3.12", "3.13", "3.11") { if ($installed -match "-V:$([regex]::Escape($v))\s") { $ver = $v; break } }
+  }
+  if ($ver) { & py "-$ver" -m venv .venv } else { & python -m venv .venv }
   & $py -m pip install --disable-pip-version-check -q -r requirements.txt -r requirements-dev.txt
 }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
@@ -37,9 +45,13 @@ switch ($Mode) {
     $p = Start-Process -FilePath $py -ArgumentList "-m", "app.cli", "dashboard", "--port", $Port `
          -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru `
          -RedirectStandardOutput "logs\dashboard.out" -RedirectStandardError "logs\dashboard.err"
-    Start-Sleep -Seconds 2
-    try { Invoke-RestMethod "http://127.0.0.1:$Port/api/health" | Out-Null; Write-Host "Dashboard running: http://127.0.0.1:$Port  (PID $($p.Id)). Stop with .\stop.ps1" }
-    catch { Write-Warning "Dashboard did not answer yet; see logs\dashboard.err" }
+    $up = $false
+    for ($i = 0; $i -lt 30 -and -not $up; $i++) {  # up to ~15 s: slow laptops need more than 2 s
+      Start-Sleep -Milliseconds 500
+      try { Invoke-RestMethod "http://127.0.0.1:$Port/api/health" | Out-Null; $up = $true } catch {}
+    }
+    if ($up) { Write-Host "Dashboard running: http://127.0.0.1:$Port  (PID $($p.Id)). Stop with .\stop.ps1" }
+    else { Write-Warning "Dashboard did not answer within 15 s; see logs\dashboard.err" }
   }
   "demo"    { & $py -m app.cli demo }
   "produce" {

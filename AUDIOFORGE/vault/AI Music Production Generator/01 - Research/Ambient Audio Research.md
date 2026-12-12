@@ -21,7 +21,7 @@ Status key: VERIFIED = read on the primary page this session. UNVERIFIED = secon
 
 ## 2. yulcat/noisebox
 - URL: https://github.com/yulcat/noisebox (JS, Web Audio, files `js/app.js`, `js/audio.js`)
-- Latest commit: "Commits on Feb 10, 2026" (6a312f1, single commit) at https://github.com/yulcat/noisebox/commits. VERIFIED. Repo reported archived 2026-03-20 (fetch summary, UNVERIFIED).
+- Latest commit: "Commits on Feb 10, 2026" (6a312f1, single commit) at https://github.com/yulcat/noisebox/commits. VERIFIED. Repo archived: VERIFIED (https://github.com/yulcat/noisebox, checked 2026-12-04: "This repository was archived by the owner on Mar 20, 2026. It is now read-only.").
 - Licence: README "License" section says only "MIT". `LICENSE` at HEAD returned 404; the root listing shows no LICENSE file. Exact text: NOT AVAILABLE.
 - Findings (read https://raw.githubusercontent.com/yulcat/noisebox/master/js/audio.js):
   - Buffers 4-8 s stereo, looped. Master gain 0.8 -> compressor (threshold -24, knee 30, ratio 4, attack 0.003, release 0.25).
@@ -49,24 +49,25 @@ Status key: VERIFIED = read on the primary page this session. UNVERIFIED = secon
 - Reliability: low-medium. README and code disagree.
 - Outstanding: none needed; repo has little to offer.
 
-## 4. DSP technique notes (textbook / recalled knowledge, NOT re-read this session: UNVERIFIED)
-Hosts for ccrma.stanford.edu and firstpr.com.au did not resolve from this session (network allow-list). Sources to read when allowed:
+## 4. DSP technique notes (status tagged per claim; design-intent recipes are not factual claims)
+Update 2026-12-04: ccrma.stanford.edu and firstpr.com.au now resolve and were read (see tags below). Sources:
 - Julius O. Smith, Spectral Audio Signal Processing, https://ccrma.stanford.edu/~jos/sasp/ (1/f noise section). Date not read.
 - Paul Kellet, "Pink noise filter" (musicdsp) and https://www.firstpr.com.au/dsp/pink-noise/ (Robin Whittle's summary of Voss-McCartney and Kellet). Date not read.
 - Andy Farnell, Designing Sound (MIT Press, 2010): rain, wind, fire, thunder patches. Not accessed.
 
 Recipes (design intent, to be checked against the sources above):
-- Pink, Voss-McCartney: N octave rows of white values, row k refreshed every 2^k samples, sum plus fresh white. Approx -3 dB/oct. Kellet: 3- or 7-pole IIR on white, about +-0.05 dB (refined) per the author. Figure UNVERIFIED.
+- Pink, Voss-McCartney: N octave rows of white values, row k refreshed every 2^k samples, sum plus fresh white. Approx -3 dB/oct: VERIFIED (https://www.firstpr.com.au/dsp/pink-noise/, checked 2026-12-04: sources updated at successively lower octave rates, a white value added every sample, exact pink slope -10 dB/decade = about 3.0103 dB/oct; page dated 1999-10-18, updated to 2011). Row k refreshed every 2^k samples is the textbook form; the page describes McCartney's tree variant (one source per sample via trailing-zero count): equivalent, not re-derived.
+- Kellet filter accuracy: VERIFIED (same page, checked 2026-12-04): refined ("instrumentation grade") within +-0.05 dB above 9.2 Hz at 44.1 kHz; economy within +-0.5 dB. Pole count ("3- or 7-pole") not re-read: still UNVERIFIED (the page was read through a summariser; the 7-term bank is confirmed only by the noisebox source above).
 - Brown: leaky integrator `y[n] = a*y[n-1] + x[n]` with a just below 1 (0.995-0.9995), then high-pass/normalise to stop drift. SciPy `lfilter` can do it block-wise.
 - Rain: band-passed noise bed (about 1-8 kHz) + Poisson droplet transients (short decaying sine/noise bursts with falling pitch).
 - Wind: band-passed noise with a slow LFO or smoothed random walk on centre frequency and gain; Q 0.5-2.
 - Ocean: low-passed noise with a slow asymmetric envelope (fast rise, slow decay, 8-14 s period, jittered) and a foam layer (highpass noise) following the crest.
 - Fire: low brown-noise rumble + Poisson impulses 2-30 ms through resonant bandpass; occasional louder pops.
 - Thunder: low-passed brown noise with sharp attack then long exponential decay, plus sub-bass sine; a few delayed echoes for roll.
-- Whale-like calls: sine with smooth frequency glide (phase accumulated from instantaneous frequency), harmonics, 2-3 formant bandpass filters, slow vibrato. UNVERIFIED, no source read.
+- Whale-like calls: sine with smooth frequency glide (phase accumulated from instantaneous frequency), harmonics, 2-3 formant bandpass filters, slow vibrato. Still UNVERIFIED: this is a synthesis design intent; no primary source for humpback/whale call structure was found in this pass, so keep the output labelled synthetic.
 
 ## 5. Looping / long renders
-Not read from a primary source this session (UNVERIFIED). Planned approach to confirm:
+Still UNVERIFIED (checked 2026-12-04): the W3C Web Audio spec has an equal-power formula in section 6.3.1 (https://webaudio.github.io/web-audio-api/#Spatialization-equal-power-panning) but the fetch returned only the table of contents for that part, so the cos/sin formula was not read. Planned approach to confirm:
 - Equal-power crossfade: gains cos(pi/2 * t) and sin(pi/2 * t) for uncorrelated material (noise); linear fade only for correlated material.
 - For noise beds, render the whole duration directly (no loop). If a loop is required, build tail-head overlap of 1-3 s and check by wrapping the file and listening/spectrum at the seam.
 - Avoid audible repetition with incommensurate LFO rates (as in ambient-forge) and Poisson event timing with random parameters.

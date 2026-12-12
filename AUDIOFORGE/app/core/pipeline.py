@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,10 +15,13 @@ from pathlib import Path
 import numpy as np
 
 from app import VERSION
+from app.audio import audio_audit
 from app.audio.analysis import analyse, spectral_fingerprint, variation
 from app.composers import synth, theory
 from app.core import rights
+from app.core.jobs import Cancelled
 from app.core.io import ROOT, dump_json, git_commit, sha256, software_versions, write_wav
+from app.core import metadata
 from app.engines import ambient, game, presets
 from app.export import export
 from app.mastering.master import master, quality_gate
@@ -34,25 +38,34 @@ STABLE = ROOT / "config" / "stable.json"
 
 
 def load_settings(path: Path | None = None) -> dict:
-    return json.loads((path or STABLE).read_text())
+    return json.loads((path or STABLE).read_text(encoding="utf-8"))
 
 
 def log(event: dict):
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG, "a") as f:
+    with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **event}, default=str) + "\n")
 
 
 def _load_index(path: Path = INDEX) -> dict:
-    return json.loads(path.read_text()) if path.exists() else {"fingerprints": {}}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"fingerprints": {}}
 
 
 def _save_index(idx: dict, path: Path = INDEX):
     dump_json(path, idx)
 
 
+JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# brief fields that only describe the release; they never change the audio
+META_KEYS = ("album", "album_id", "track_number", "track_count", "batch_id", "subgenre", "mood", "theme",
+             "artist", "preset_name", "preset_version")
+
+
 def plan(brief: dict) -> dict:
     """Creative plan: resolve the brief into concrete engine settings. Raises on bad input."""
+    jid = brief.get("id")
+    if jid is not None and not JOB_ID.fullmatch(str(jid)):
+        raise ValueError("brief.id may only use letters, digits, '-' and '_' (max 64)")  # becomes a folder name
     engine = brief.get("engine")
     if engine not in ENGINE_DIR:
         raise ValueError(f"brief.engine must be one of {sorted(ENGINE_DIR)}")
@@ -67,6 +80,17 @@ def plan(brief: dict) -> dict:
         p["style"] = brief.get("style", "chill")
         if p["style"] not in theory.PRESETS:
             raise ValueError(f"unknown style {p['style']!r}; choose from {sorted(theory.PRESETS)}")
+        # optional overrides (album planning, user presets); absent = the preset decides, as before
+        if brief.get("tempo") is not None:
+            p["tempo"] = float(brief["tempo"])
+            if not 40 <= p["tempo"] <= 200:
+                raise ValueError("tempo must be 40-200 BPM")
+        if brief.get("key_root") is not None:
+            p["key_root"] = int(brief["key_root"]) % 12
+        if brief.get("scale") is not None:
+            if brief["scale"] not in theory.SCALES:
+                raise ValueError(f"unknown scale {brief['scale']!r}; choose from {sorted(theory.SCALES)}")
+            p["scale"] = brief["scale"]
     elif engine == "game":
         p["game_assets"] = brief.get("game_assets", ["ui_click", "success", "failure", "whoosh", "stinger"])
         bad = [a for a in p["game_assets"] if a not in game.ASSETS]
@@ -83,6 +107,8 @@ def plan(brief: dict) -> dict:
             if name not in table:
                 raise ValueError(f"unknown {engine} preset {name!r}; choose from {sorted(table)}")
             p["preset"], p["layers"] = name, copy.deepcopy(table[name])
+    # descriptive metadata carried into the manifest unchanged (album, track number, mood ...)
+    p["meta"] = {k: brief[k] for k in META_KEYS if brief.get(k) not in (None, "")}
     return p
 
 
@@ -121,12 +147,15 @@ def _refine(p: dict, gate: dict) -> list[str]:
 
 
 def produce(brief: dict, settings: dict | None = None, out_root: Path | None = None,
-            progress=None) -> dict:
-    """Run the full pipeline for one brief. Returns the release manifest."""
+            progress=None, cancel=None, stage=None) -> dict:
+    """Run the full pipeline for one brief. Returns the release manifest.
+    cancel: optional Event-like (.is_set()), checked before every candidate and before packaging; on cancel
+    jobs.Cancelled is raised and no release folder or manifest is written.
+    stage(name, fraction=None): optional callback with the real stage (rendering, mastering, qa, encoding, packaging)."""
     settings = settings or load_settings()
     t0 = time.time()
     p = plan(brief)
-    profiles = json.loads((ROOT / "config" / "mastering-profiles.json").read_text())["profiles"]
+    profiles = json.loads((ROOT / "config" / "mastering-profiles.json").read_text(encoding="utf-8"))["profiles"]
     prof = profiles[p["profile"]]
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     job = brief.get("id") or f"{p['engine']}-{stamp}-s{p['seed']}"
@@ -134,32 +163,53 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
     work = out_root / "production" / ENGINE_DIR[p["engine"]] / job
     rel = out_root / "releases" / job
     work.mkdir(parents=True, exist_ok=True)
-    say = progress or (lambda m: None)
+    def say(msg):  # a plain function, so it can carry check/stage even when progress is print or a method
+        if progress:
+            progress(msg)
+    st = stage or (lambda name, fraction=None: None)
+
+    def check():
+        if cancel is not None and cancel.is_set():
+            log({"event": "cancelled", "job": job})
+            raise Cancelled(job)
+    say.check, say.stage = check, st  # carried to the engine helpers with the progress callback
+    say.stop = cancel.is_set if cancel is not None else None  # polled inside a music render
     log({"event": "start", "job": job, "plan": p})
+    check()
     if p["engine"] == "game":
+        st("rendering")
         manifest = _produce_game(p, job, work, rel, settings, prof, say)
     else:
         manifest = _produce_track(p, job, work, rel, settings, prof, profiles, say)
     manifest["elapsed_s"] = round(time.time() - t0, 2)
     manifest["brief"] = brief
+    manifest["metadata"] = metadata.write(rel, manifest)
     dump_json(rel / "manifest.json", manifest)
     log({"event": "done", "job": job, "release_ready": manifest["release_ready"], "elapsed_s": manifest["elapsed_s"]})
     return manifest
 
 
-def _render_candidate(p, seed, path, settings):
+def _render_candidate(p, seed, path, settings, should_stop=None):
     sr = p["sample_rate"]
     if p["engine"] == "music":
-        comp = theory.compose(p["style"], seed, p["duration"])
+        comp = theory.compose(p["style"], seed, p["duration"], loop=p["loop"], key_root=p.get("key_root"),
+                              scale=p.get("scale"), tempo=p.get("tempo"))
         pr = theory.PRESETS[p["style"]]
-        r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False))
+        r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False),
+                         air_db=settings["music"].get("air_db", 0.0),
+                         open_arrangement=settings["music"].get("open_arrangement", False),
+                         timbre=settings["music"].get("timbre", "v1"), loop=p["loop"], should_stop=should_stop)
         write_wav(path, r["mix"], sr, 32)
         return {"composition": comp, "stems": r["stems"], "settings": {
             "title": comp.title, "style": comp.style, "tempo": comp.tempo, "key": comp.key_name(),
             "progression": comp.progression_roman, "sections": comp.sections, "motif": comp.motif,
-            "repetition_ratio": round(theory.repetition_ratio(comp), 3), "note_count": len(comp.notes)}}
-    layers = [dict(l, min_attack_s=settings["ambient"].get("thunder_min_attack_s", 0.08))
-              if l["type"] == "thunder" else l for l in p["layers"]]
+            "repetition_ratio": round(theory.repetition_ratio(comp), 3), "note_count": len(comp.notes),
+            # loops start this far into the composition (MIDI is not rotated): see synth._steady_cut
+            "loop_offset_s": r.get("loop_offset_s")}}
+    thunder = {"min_attack_s": settings["ambient"].get("thunder_min_attack_s", 0.08)}
+    if settings["ambient"].get("thunder_peak_cap"):
+        thunder["peak_cap"] = settings["ambient"]["thunder_peak_cap"]
+    layers = [dict(l, **thunder) if l["type"] == "thunder" else l for l in p["layers"]]
     info = ambient.render_soundscape(layers, p["duration"], path, sr, seed, loop=p["loop"],
                                      crossfade=settings["ambient"]["loop_crossfade_s"],
                                      **{k: v for k, v in _fades(p, settings, raw=True).items()})
@@ -179,12 +229,17 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         batch = []
         for i in range(p["variations"]):
             seed = p["seed"] * 1000 + attempts * 100 + i
+            say.check()
+            done = (attempts * p["variations"] + i) / (p["variations"] * (max_retries + 1))
+            say.stage("rendering", done)
             say(f"attempt {attempts + 1}: rendering candidate {i + 1}/{p['variations']} (seed {seed})")
             raw = work / f"cand-{seed}-raw.wav"
             mst = work / f"cand-{seed}.wav"
             try:
-                r = _render_candidate(p, seed, raw, settings)
+                r = _render_candidate(p, seed, raw, settings, should_stop=say.stop)
+                say.stage("mastering")
                 m = master(raw, mst, p["profile"], p["bit_depth"])
+                say.stage("qa")
                 qa = analyse(mst, p["sample_rate"], None, loop=p["loop"], **_fades(p, settings))
                 gate = quality_gate(qa, p["profile"], intentional_transients=transient)
                 fp = spectral_fingerprint(mst)
@@ -196,6 +251,8 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
                 sc = _score(qa, gate, prof, nov, extra)
                 batch.append({"seed": seed, "raw": raw, "master": mst, "qa": qa, "gate": gate, "fp": fp,
                               "novelty": round(nov, 3), "score": sc, "mastering": m, **r})
+            except Cancelled:
+                raise
             except Exception as e:  # noqa: BLE001 - a failed candidate must not kill the job
                 log({"event": "candidate_error", "job": job, "seed": seed, "error": repr(e)})
                 batch.append({"seed": seed, "error": repr(e), "score": -1e9, "gate": {"passed": False,
@@ -215,6 +272,8 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
     if best is None:
         return {"job": job, "release_ready": False, "status": "FAILED_QA", "candidates": summary,
                 "refinements": refinements, "engine": p["engine"]}
+    say.check()
+    say.stage("encoding")
     say(f"selected seed {best['seed']} (score {best['score']}); packaging")
     rel.mkdir(parents=True, exist_ok=True)
     title = p["title"] or best.get("settings", {}).get("title") or _ambient_title(p, best["seed"])
@@ -249,11 +308,19 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         video = visuals.render_video(final, rel / "artwork.png", rel / f"{slug}.mp4", best["seed"], cap)
         if video.get("ok"):
             files["video"] = f"{slug}.mp4"
+    say.stage("qa")
     layer_notes = [l.get("synthetic_note") for l in best.get("settings", {}).get("layers", []) if l.get("synthetic_note")]
     audit = rights.audit(p["assets"], p["engine"], layer_notes)
     final_qa = analyse(final, p["sample_rate"], None, loop=p["loop"], **_fades(p, settings))
     final_gate = quality_gate(final_qa, p["profile"], intentional_transients=transient)
-    hashes = {name: sha256(rel / name) for name in sorted(_all_files(rel))}
+    deep = audio_audit.audit(final, base_report=final_qa)  # report-only: never changes release_ready
+    deep_audit = {k: deep.get(k) for k in ("band_energy_pct", "spectral_centroid_hz", "spectral_bandwidth_hz",
+                                           "rolloff85_hz", "mid_side_ratio_db", "mono_folddown_loss_db",
+                                           "repetition", "fades", "spectral_window_s")}
+    deep_audit["advisories"] = audio_audit.advisories(deep, p["engine"])
+    dump_json(rel / "audit.json", deep_audit)
+    files["deep_audit"] = "audit.json"
+    hashes ={name: sha256(rel / name) for name in sorted(_all_files(rel))}
     ready = final_gate["passed"] and audit["passed"]
     manifest = {
         "job": job, "title": title, "engine": p["engine"], "status": "AWAITING_HUMAN_APPROVAL" if ready else "BLOCKED",
@@ -261,6 +328,7 @@ def _produce_track(p, job, work, rel, settings, prof, profiles, say):
         "selected_seed": best["seed"], "plan": {k: v for k, v in p.items() if k != "layers"},
         "layers": p.get("layers"), "generation_settings": _jsonable(best.get("settings", {})),
         "mastering": best["mastering"], "qa": final_qa, "quality_gate": final_gate, "rights_audit": audit,
+        "deep_audit": deep_audit,
         "artwork": art, "video": video, "candidates": summary, "refinements": refinements,
         "software": software_versions(), "audioforge_version": VERSION, "git_commit": git_commit(),
         "models_used": [], "samples_used": p["assets"], "output_sha256": hashes,
@@ -288,6 +356,7 @@ def _produce_game(p, job, work, rel, settings, prof, say):
         best = None
         for i in range(p["variations"]):
             seed = p["seed"] * 1000 + i
+            say.check()
             say(f"{name}: variant {i + 1}/{p['variations']}")
             raw, mst = work / f"{name}-{seed}-raw.wav", work / f"{name}-{seed}.wav"
             write_wav(raw, game.make(name, sr, seed, variant=(i + 0.5) / p["variations"]), sr, 32)
@@ -324,8 +393,8 @@ def _produce_game(p, job, work, rel, settings, prof, say):
 
 def _fades(p, settings, raw=False):
     """Fade lengths (clamped to a quarter of the duration each). raw=True gives render kwargs."""
-    if p["engine"] == "music":
-        return {"ignore_head_s": 0.0, "ignore_tail_s": 2.5}  # synth.render fades the last 2 s
+    if p["engine"] == "music":  # synth.render fades the last 2 s, except in loop mode (no fades)
+        return {} if p["loop"] else {"ignore_head_s": 0.0, "ignore_tail_s": 2.5}
     a = settings["ambient"]
     cap = p["duration"] / 4
     fi, fo = min(a["fade_in_s"], cap), min(a["fade_out_s"], cap)

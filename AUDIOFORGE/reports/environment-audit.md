@@ -1,5 +1,27 @@
 # Environment audit
 
+## Update 2026-12-04: audited on the Windows laptop (local Claude Code session)
+
+| Item | Value | Implication |
+|---|---|---|
+| OS | Windows 11 Home Single Language 10.0.26300 | `run.ps1` / `stop.ps1` path |
+| CPU | Intel Core i5-1135G7, 4 cores / 8 threads | Test suite ~220 s, demo ~800 s (about 6x the cloud) |
+| RAM | 7.7 GB, **0.7 GB free** at audit time | Keep renders chunked (they are); close other apps for long renders |
+| GPU | Intel Iris Xe, 2 GB shared, **no CUDA** | Neural music models: postpone (see gap analysis #11) |
+| Disk | 108 GB free on C: | Not a constraint |
+| Python | launcher default 3.15.0a4 (alpha); 3.12.10 installed; 3.11.15 via uv | venv built on 3.12; `run.ps1` fixed to pick 3.12/3.13/3.11 |
+| FFmpeg | 8.1.2 full build (gyan.dev, GPL build) | MP3 + MP4 work; APPROVED WITH CONDITIONS (GPL build: keep it a separate tool, never bundle) |
+| Node / npm | 26.8.1 / 11.19.0 | OmniRoute runtime |
+| Git / gh | 2.52.0 / 2.95.0, gh logged in | PR inspection works |
+| OmniRoute | 3.8.50, server on :20128, 11 provider connections (aihorde, cloudflare-ai, deepseek, gemini, groq, mistral, moonshot, ollama-cloud, openai, openrouter, zai) | No route verified free; none used (see `omniroute-capability-audit.md`) |
+| Obsidian | Installed. App registers `C:\Users\thand\OneDrive\Documents\Obsidian Vault`; Thando's CLAUDE.md names `C:\Users\thand\Obsidian\ThandoVault` (no `.obsidian` folder) | Vault copy waits on Thando's choice |
+| Blender, LMMS, SoX | not found | Not needed: FFmpeg + NumPy cover visuals and audio |
+
+Reusable now: everything in `app/` (verified by 70 tests and the 5-output demo on this machine).
+Unsuitable for this hardware: GPU neural generation (MusicGen, ACE-Step).
+
+---
+
 Date: 2026-12-04 · Auditor: Claude Code (cloud session)
 
 ## The most important finding

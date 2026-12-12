@@ -6,6 +6,7 @@
   "max_heldout_score_drop": 0.5,
   "tunable": {
     "ambient.thunder_min_attack_s": [0.3, 0.6],
+    "ambient.thunder_peak_cap": [1.0, 2.0],
     "ambient.loop_crossfade_s": [2.0, 6.0],
     "ambient.fade_in_s": [5.0],
     "music.reverb_scale": [0.8, 1.2]
