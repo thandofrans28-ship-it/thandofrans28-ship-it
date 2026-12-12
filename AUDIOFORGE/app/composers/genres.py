@@ -51,7 +51,8 @@ GENRES = [
          bpm_status="VERIFIED", bpm_source=NI + "amapiano-music (2025: 'in the 110 BPMs', tutorial at 114)",
          characteristics="log-drum bass on off-beats, minor 7th chords, shaker 16ths",
          instrumentation="keys, pluck, log drum (synthetic; no primary source for its envelope)",
-         arrangement="1 bar per chord", production="'music' profile", evaluation="QA gates; log drum unverified"),
+         arrangement="1 bar per chord", production="'music' profile",
+         evaluation="QA gates + groove test (log-drum bass mostly off the beat); log-drum envelope unverified"),
     dict(name="Gqom", key="gqom", family="Afro / South African", parent=None, bpm=(120, 128), bpm_status="UNVERIFIED",
          bpm_source="https://orphiq.com/resources/what-is-gqom (snippet); Mixmag 2016 verified 'broken beats'",
          characteristics="broken kick pattern (no four-on-the-floor), heavy toms, dark minor harmony",
@@ -98,7 +99,7 @@ GENRES = [
       for k in ("ambient", "cinematic", "electronic", "chill", "lofi", "atmospheric", "focus", "background", "game")],
 ]
 
-GROOVE_TESTED = {"house", "deep_house", "tech_house", "afro_house", "gqom", "ukg_2step"}  # tests/test_genres.py
+GROOVE_TESTED = {"house", "deep_house", "tech_house", "afro_house", "amapiano", "gqom", "ukg_2step"}  # tests/test_genres.py
 
 
 def matrix(releases: list[dict] | None = None) -> list[dict]:

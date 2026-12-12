@@ -58,3 +58,15 @@ def test_matrix_status_rules():
     assert row([rel(1), rel(2), rel(3, approved=True)])["status"] == "Production-ready"
     assert next(r for r in genres.matrix([]) if r["name"] == "Bacardi")["status"] == "Experimental"
     assert all(r["bpm_status"] in {"VERIFIED", "UNVERIFIED", "ENGINE"} for r in genres.matrix([]))
+
+
+def test_amapiano_log_drum_bass_sits_off_the_beat():
+    """Pins the amapiano groove as the preset describes it: four-on-the-floor kick, 16th shaker, and a
+    log-drum bass whose onsets are mostly off the beat (one pattern of two has a downbeat hit)."""
+    c = theory.compose("amapiano", 6, 60)
+    assert _hits(c, 36) == {0, 1, 2, 3} and len(_hits(c, 70)) == 8
+    bass = [n.start % 1 for n in c.notes if n.track == "bass"]
+    assert bass and sum(round(b, 3) != 0 for b in bass) / len(bass) >= 0.8
+    assert theory.PRESETS["amapiano"]["roles"]["bass"] == "logdrum"
+    lo, hi = theory.PRESETS["amapiano"]["tempo"]
+    assert lo <= c.tempo <= hi

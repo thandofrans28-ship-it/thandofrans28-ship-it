@@ -1,6 +1,6 @@
 ---
 tags: [audioforge, index]
-updated: 2026-12-06
+updated: 2026-12-12
 ---
 
 # AudioForge Index
@@ -24,6 +24,8 @@ The two notes marked *mirror* are exact copies of files in the repository (`AUDI
 - [[Voice Research]]: the local VoiceStudio audit and voice privacy rules.
 - [[Licensing Register]] and [[Model Register]]: what may be used, and what is blocked and why.
 - [[Open Source Research 2026-12-06]]: candidates, with licences re-checked through the GitHub API.
+- [[Batch and Album Production]] (2026-12-12): batches, album planner, versioned presets.
+- [[Source Verification 2026-12-12]]: distributor and voice claims checked at the official page.
 
 ## How it works
 - [[System Architecture]], [[Audio Pipeline]], [[Data Flow]], [[Agent Architecture]]
