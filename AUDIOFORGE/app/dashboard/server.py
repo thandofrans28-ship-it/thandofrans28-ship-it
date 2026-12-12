@@ -40,6 +40,7 @@ CT = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".ogg": 
       ".md": "text/markdown; charset=utf-8"}
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 QUIET = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)  # browsers drop media requests on seek
+MEDIA_LOG = ROOT / "logs" / "media-requests.log" if os.environ.get("AUDIOFORGE_MEDIA_LOG") == "1" else None
 
 QUEUE: "deque[str]" = deque()  # registry ids of jobs this dashboard owns, oldest first
 LOCK = threading.Lock()
@@ -287,15 +288,28 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command == "HEAD":
             return
-        with target.open("rb") as f:
-            f.seek(start)
-            left = end - start + 1
-            while left > 0:
-                chunk = f.read(min(CHUNK, left))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                left -= len(chunk)
+        t0, sent, how = time.time(), 0, "complete"
+        try:
+            with target.open("rb") as f:
+                f.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    chunk = f.read(min(CHUNK, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    sent += len(chunk)
+                    left -= len(chunk)
+        except QUIET:
+            how = "client closed"
+            raise
+        finally:
+            if MEDIA_LOG:  # opt-in diagnostics (AUDIOFORGE_MEDIA_LOG=1): one line per media response
+                with LOCK:
+                    with MEDIA_LOG.open("a", encoding="utf-8") as lg:
+                        lg.write(f"{time.strftime('%H:%M:%S', time.localtime(t0))}.{int(t0 * 1000) % 1000:03d} "
+                                 f"port={self.client_address[1]} "
+                                 f"{target.name} range={rng} code={code} sent={sent} secs={time.time() - t0:.2f} {how}\n")
 
     def _trusted(self, post: bool) -> bool:
         """Block other web pages from driving the dashboard. Host must be our own loopback name

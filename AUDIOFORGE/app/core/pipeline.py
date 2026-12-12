@@ -21,6 +21,7 @@ from app.composers import synth, theory
 from app.core import rights
 from app.core.jobs import Cancelled
 from app.core.io import ROOT, dump_json, git_commit, sha256, software_versions, write_wav
+from app.core import metadata
 from app.engines import ambient, game, presets
 from app.export import export
 from app.mastering.master import master, quality_gate
@@ -55,6 +56,9 @@ def _save_index(idx: dict, path: Path = INDEX):
 
 
 JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# brief fields that only describe the release; they never change the audio
+META_KEYS = ("album", "album_id", "track_number", "track_count", "batch_id", "subgenre", "mood", "theme",
+             "artist", "preset_name", "preset_version")
 
 
 def plan(brief: dict) -> dict:
@@ -76,6 +80,17 @@ def plan(brief: dict) -> dict:
         p["style"] = brief.get("style", "chill")
         if p["style"] not in theory.PRESETS:
             raise ValueError(f"unknown style {p['style']!r}; choose from {sorted(theory.PRESETS)}")
+        # optional overrides (album planning, user presets); absent = the preset decides, as before
+        if brief.get("tempo") is not None:
+            p["tempo"] = float(brief["tempo"])
+            if not 40 <= p["tempo"] <= 200:
+                raise ValueError("tempo must be 40-200 BPM")
+        if brief.get("key_root") is not None:
+            p["key_root"] = int(brief["key_root"]) % 12
+        if brief.get("scale") is not None:
+            if brief["scale"] not in theory.SCALES:
+                raise ValueError(f"unknown scale {brief['scale']!r}; choose from {sorted(theory.SCALES)}")
+            p["scale"] = brief["scale"]
     elif engine == "game":
         p["game_assets"] = brief.get("game_assets", ["ui_click", "success", "failure", "whoosh", "stinger"])
         bad = [a for a in p["game_assets"] if a not in game.ASSETS]
@@ -92,6 +107,8 @@ def plan(brief: dict) -> dict:
             if name not in table:
                 raise ValueError(f"unknown {engine} preset {name!r}; choose from {sorted(table)}")
             p["preset"], p["layers"] = name, copy.deepcopy(table[name])
+    # descriptive metadata carried into the manifest unchanged (album, track number, mood ...)
+    p["meta"] = {k: brief[k] for k in META_KEYS if brief.get(k) not in (None, "")}
     return p
 
 
@@ -166,6 +183,7 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
         manifest = _produce_track(p, job, work, rel, settings, prof, profiles, say)
     manifest["elapsed_s"] = round(time.time() - t0, 2)
     manifest["brief"] = brief
+    manifest["metadata"] = metadata.write(rel, manifest)
     dump_json(rel / "manifest.json", manifest)
     log({"event": "done", "job": job, "release_ready": manifest["release_ready"], "elapsed_s": manifest["elapsed_s"]})
     return manifest
@@ -174,7 +192,8 @@ def produce(brief: dict, settings: dict | None = None, out_root: Path | None = N
 def _render_candidate(p, seed, path, settings, should_stop=None):
     sr = p["sample_rate"]
     if p["engine"] == "music":
-        comp = theory.compose(p["style"], seed, p["duration"], loop=p["loop"])
+        comp = theory.compose(p["style"], seed, p["duration"], loop=p["loop"], key_root=p.get("key_root"),
+                              scale=p.get("scale"), tempo=p.get("tempo"))
         pr = theory.PRESETS[p["style"]]
         r = synth.render(comp, sr, seed, pr["reverb"] * settings["music"]["reverb_scale"], pr.get("lofi", False),
                          air_db=settings["music"].get("air_db", 0.0),

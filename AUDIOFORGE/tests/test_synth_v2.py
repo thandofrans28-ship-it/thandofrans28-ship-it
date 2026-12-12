@@ -14,6 +14,20 @@ def comp():
     return theory.compose("cinematic", 101, 12.0)
 
 
+def test_fast_additive_matches_the_sin_sum():
+    """2026-12-07: _additive moved from one sin() per harmonic to complex rotation (~2x faster). It must stay
+    the same signal: same RNG draws, difference far below the 24-bit LSB (1.2e-7)."""
+    from app.core import dsp
+    n = 3 * SR
+    t = np.arange(n) / SR
+    for f in (55.0, 440.0, 5000.0):
+        rng = np.random.default_rng(3)
+        kmax = int(min(14, (SR / 2 - 200) // f))
+        ref = sum(np.sin(dsp.TWO_PI * f * k * t + rng.uniform(0, dsp.TWO_PI)) / k ** 1.25 for k in range(1, kmax + 1))
+        fast = synth._additive(f, n, SR, 14, 1.25, np.random.default_rng(3))
+        assert np.max(np.abs(fast - ref)) < 1e-9
+
+
 def test_v1_is_the_default_and_unchanged(comp):
     base = synth.render(comp, SR, 101, 0.3)["mix"]
     assert np.array_equal(base, synth.render(comp, SR, 101, 0.3, timbre="v1")["mix"])

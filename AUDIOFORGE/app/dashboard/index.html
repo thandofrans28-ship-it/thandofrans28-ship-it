@@ -280,6 +280,27 @@ A.addEventListener("pause", () => { $("pp").innerHTML = "&#9654;"; $("pp").setAt
 A.addEventListener("loadedmetadata", () => { $("seek").max = A.duration || 0; $("tdur").textContent = fmt(A.duration); });
 A.addEventListener("timeupdate", () => { if (!seeking) { $("seek").value = A.currentTime; } $("tcur").textContent = fmt(A.currentTime); });
 A.addEventListener("waiting", () => $("pbuf").hidden = false);
+/* Stall watchdog. 2026-12-07 tests: the server answered every range request in under 1 s, but the browser
+   sometimes sent no request for 6-27 s after a start or seek (mostly in a background tab). If playback has
+   not resumed 4 s after a start or seek, reload the same source at the same position. At most 2 kicks per start. */
+let KICK = null, KICKS = 0;
+function armWatchdog() {
+  clearTimeout(KICK);
+  KICK = setTimeout(() => {
+    if (A.paused && !A.autoplayWanted) return;
+    if (A.readyState >= 3 && !A.seeking) return;  // HAVE_FUTURE_DATA: it is moving
+    if (KICKS >= 2) { $("perr").textContent = "Still buffering: the browser is not fetching. Press play again."; return; }
+    KICKS += 1; const t = A.currentTime; const src = A.currentSrc;
+    console.info(`[player] stall ${KICKS}: reloading at ${t.toFixed(1)} s`);
+    A.dataset.kick = "1"; A.src = src; A.currentTime = t; A.play().catch(() => {}); armWatchdog();
+  }, 4000);
+}
+["loadstart", "seeking"].forEach((ev) => A.addEventListener(ev, armWatchdog));
+A.addEventListener("loadstart", () => { if (A.dataset.kick) delete A.dataset.kick; else KICKS = 0; });
+A.addEventListener("playing", () => { clearTimeout(KICK); KICKS = 0; });
+A.addEventListener("seeked", () => { if (A.readyState >= 3) clearTimeout(KICK); });
+A.addEventListener("play", () => { A.autoplayWanted = true; });
+A.addEventListener("pause", () => { A.autoplayWanted = false; });
 ["playing", "canplay", "pause", "ended", "error"].forEach((ev) => A.addEventListener(ev, () => $("pbuf").hidden = true));
 A.addEventListener("ended", () => { if (IDX + 1 < QUEUE.length) playAt(IDX + 1); });
 $("seek").addEventListener("input", () => { seeking = true; $("tcur").textContent = fmt(+$("seek").value); });
