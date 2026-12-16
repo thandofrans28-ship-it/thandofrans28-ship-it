@@ -18,6 +18,7 @@ How it works
 from __future__ import annotations
 
 import ctypes
+import gc
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,16 +96,40 @@ def peak_rss_mb() -> float | None:
 
 
 def loudness_lufs(x: np.ndarray, sr: int = SR) -> float:
-    """Integrated loudness (BS.1770, gated) of an in-memory stereo array."""
-    kw = signal.sosfilt(k_weighting_sos(sr), x, axis=0)
+    """Integrated loudness (BS.1770, gated) of an in-memory stereo array (chunked to avoid full-copy peak)."""
+    sos = k_weighting_sos(sr)
+    zi = np.zeros((sos.shape[0], 2, x.shape[1] if x.ndim == 2 else 1), dtype=np.float64)
     seg = int(0.1 * sr)
-    n = len(kw) // seg
-    ms = (kw[: n * seg].reshape(n, seg, -1) ** 2).mean(axis=1).sum(axis=1)
+    n_seg = len(x) // seg
+    if n_seg == 0:
+        return -70.0
+    ms = np.empty(n_seg, dtype=np.float64)
+    block_segs = 100  # 10 s per chunk (~3.5 MB)
+    for b0 in range(0, n_seg, block_segs):
+        b1 = min(n_seg, b0 + block_segs)
+        kw, zi = signal.sosfilt(sos, x[b0 * seg:b1 * seg], axis=0, zi=zi)
+        ms[b0:b1] = (kw.reshape(b1 - b0, seg, -1) ** 2).mean(axis=1).sum(axis=1)
     return float(gated_loudness(ms))
 
 
 def true_peak(x: np.ndarray) -> float:
-    return float(np.abs(signal.resample_poly(x, 4, 1, axis=0)).max())
+    """4x polyphase true-peak measurement in overlapping 10 s chunks (saves ~700 MB on 4 min movements)."""
+    step = 10 * SR
+    pad = 256
+    n = len(x)
+    if n <= step + 2 * pad:
+        return float(np.abs(signal.resample_poly(x.astype(np.float32, copy=False), 4, 1, axis=0)).max())
+    peak = 0.0
+    for s in range(0, n, step):
+        lo = max(0, s - pad)
+        hi = min(n, s + step + pad)
+        up = signal.resample_poly(x[lo:hi].astype(np.float32, copy=False), 4, 1, axis=0)
+        trim_lo = (s - lo) * 4
+        trim_hi = len(up) - (hi - min(n, s + step)) * 4
+        seg_max = float(np.abs(up[trim_lo:trim_hi]).max())
+        if seg_max > peak:
+            peak = seg_max
+    return peak
 
 
 STYLE_KEEP_P = 0.7    # continuity: chance a movement keeps the previous movement's style
@@ -296,25 +321,39 @@ def produce_longform(mode: str, minutes: float, seed: int = 1, timbre: str = "v1
             tp = true_peak(x) * dsp.db_to_amp(g_db)
             if dsp.amp_to_db(tp) > ceil_db - 0.3:
                 g_db -= dsp.amp_to_db(tp) - (ceil_db - 0.3)
-            x = x * dsp.db_to_amp(g_db)
+            x *= dsp.db_to_amp(g_db)
             mv.update(rendered_s=round(len(x) / SR, 1), pre_lufs=round(lufs, 2), gain_db=round(g_db, 2))
             if carry is not None:  # equal-power crossfade from the previous movement's tail
                 k = min(len(carry), len(x))
-                t = np.linspace(0, np.pi / 2, k)[:, None]
+                t = np.linspace(0, np.pi / 2, k, dtype=x.dtype)[:, None]
                 x[:k] = carry[:k] * np.cos(t) + x[:k] * np.sin(t)
                 boundaries.append(round(written / SR, 2))
+                del carry
+            new_carry = None if last else x[-xf:].copy()
             body = x if last else x[:-xf]
-            carry = None if last else x[-xf:]
             take = min(len(body), total - written)
-            body = body[:take]
-            if bed_layers:
-                body = body + bed_gain * _render_bed(bed_layers, take)
-            gi =np.arange(written, written + take)  # global sample positions for the mode's fades
-            env = np.ones(take)
             fi, fo = int(fade_in_s * SR), int(fade_out_s * SR)
-            env = np.where(gi < fi, np.sin(np.pi / 2 * gi / max(fi, 1)) ** 2, env)
-            env = np.where(gi >= total - fo, np.cos(np.pi / 2 * np.clip((gi - (total - fo)) / max(fo, 1), 0, 1)) ** 2, env)
-            w.write(np.clip(body * env[:, None], -1.0, 1.0).astype(np.float32))
+            bed_step = int(ambient.CHUNK_SECONDS * SR) if bed_layers else 262144
+            for s in range(0, take, bed_step):
+                e = min(take, s + bed_step)
+                blk = body[s:e].astype(np.float32, copy=True)
+                if bed_layers:
+                    for lyr in bed_layers:
+                        blk += np.float32(bed_gain * dsp.db_to_amp(lyr.p.gain_db)) * lyr.render(e - s).astype(np.float32, copy=False)
+                g0, g1 = written + s, written + e
+                if g0 < fi or g1 > total - fo:
+                    gi = np.arange(g0, g1, dtype=np.float64)
+                    env = np.ones(e - s, dtype=np.float64)
+                    if g0 < fi:
+                        env = np.where(gi < fi, np.sin(np.pi / 2 * gi / max(fi, 1)) ** 2, env)
+                    if g1 > total - fo:
+                        env = np.where(gi >= total - fo, np.cos(np.pi / 2 * np.clip((gi - (total - fo)) / max(fo, 1), 0, 1)) ** 2, env)
+                    blk *= env[:, None].astype(np.float32)
+                np.clip(blk, -1.0, 1.0, out=blk)
+                w.write(blk)
+            del body, x
+            carry = new_carry
+            gc.collect()
             written += take
             movements.append(mv)
             prev = mv

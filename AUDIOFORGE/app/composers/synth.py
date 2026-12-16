@@ -213,6 +213,11 @@ def drum(note: int, vel: float, sr: int, rng, lofi: bool = False) -> np.ndarray:
         ph = dsp.TWO_PI * np.cumsum(f0 * (1 + 0.5 * np.exp(-t * 40))) / sr
         nz = signal.sosfilt(dsp.butter("bandpass", (800, 5000), sr, 2), rng.standard_normal(n)) * np.exp(-t * 90)
         return (np.sin(ph) * np.exp(-t * dec) + nz * slap) * vel * 0.6
+    if note == 49:  # crash: bright noise, slow decay (only the builds-and-drops arrangement uses it)
+        n = int(1.6 * sr)
+        t = np.arange(n) / sr
+        nz = signal.sosfilt(dsp.butter("highpass", 4500, sr, 2), rng.standard_normal(n))
+        return nz * np.exp(-t * 2.6) * dsp.adsr(n, sr, 0.001, 0.05, 1.0, 0.05) * vel * 0.22
     if note == 37:  # rim / wood
         n = int(0.06 * sr)
         t = np.arange(n) / sr
@@ -220,9 +225,24 @@ def drum(note: int, vel: float, sr: int, rng, lofi: bool = False) -> np.ndarray:
     return np.zeros(1)
 
 
+def riser(dur_s: float, vel: float, sr: int, rng) -> np.ndarray:
+    """Build riser: dark noise crossfading into bright noise while the level climbs (pos**2), cut at the end.
+    Two fixed filters and a crossfade instead of a swept filter: a per-sample sweep is a Python loop."""
+    n = max(1, int(dur_s * sr))
+    pos = np.linspace(0.0, 1.0, n)
+    nz = rng.standard_normal(n)
+    dark = signal.sosfilt(dsp.butter("lowpass", 900, sr, 2), nz)
+    bright = signal.sosfilt(dsp.butter("bandpass", (2500, 9000), sr, 2), nz)
+    x = dark * (1 - pos) * 2.0 + bright * pos
+    tail = min(n, int(0.01 * sr))
+    env = pos ** 2
+    env[n - tail:] *= np.linspace(1.0, 0.0, tail)
+    return x * env * vel * 0.35
+
+
 MIX = {  # track: (gain_db, pan, reverb_send)
     "pad": (-4.0, 0.0, 1.0), "melody": (-2.0, 0.08, 0.7), "arp": (-9.0, -0.25, 0.6),
-    "bass": (-2.0, 0.0, 0.0), "drums": (-3.0, 0.0, 0.15),
+    "bass": (-2.0, 0.0, 0.0), "drums": (-3.0, 0.0, 0.15), "fx": (-8.0, 0.0, 0.6),
 }
 
 
@@ -276,10 +296,17 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
     loop_len = int(round(c.seconds * sr))
     tail = int(LOOP_TAIL_S * sr)
     total = loop_len + tail if loop else int((c.seconds + 3.0) * sr)
+    buf_dtype = np.float64 if keep_stems else np.float32
     stems = {}
     pans = {}
-    for n in c.notes:
-        stems.setdefault(n.track, np.zeros(total))
+    out = {}
+    mix = None
+    send = None
+    direct_gains = {}
+    for trk, (g, pan, rv) in MIX.items():
+        ang = (pan + 1) * np.pi / 4
+        amp = dsp.db_to_amp(g)
+        direct_gains[trk] = (float(amp * np.cos(ang)), float(amp * np.sin(ang)), float(rv), pan)
     for n in c.notes:
         poll()  # every note: a long-form pad note costs ~0.3-0.5 s of additive synthesis on a laptop
         start_beat = n.start
@@ -292,49 +319,112 @@ def render(c: Composition, sr: int, seed: int, reverb_amount: float = 0.3, lofi:
         s0 = max(0, s0)
         if n.track == "drums":
             buf = drum(n.pitch, n.vel, sr, rng, lofi)
+        elif n.track == "fx":
+            buf = riser(n.dur * spb, n.vel, sr, rng)
         else:
             buf = vfn(c.roles.get(n.track, "pluck"), dsp.midi_to_hz(n.pitch), n.dur * spb, n.vel, sr, rng, lead_cut)
         e = min(total, s0 + len(buf))
-        stems[n.track][s0:e] += buf[: e - s0]
-    out = {}
-    mix = np.zeros((total, 2))
-    send = np.zeros((total, 2))
-    for name, mono in stems.items():
+        if e <= s0:
+            continue
+        seg = buf[: e - s0]
+        if not keep_stems and not (timbre == "v2" and n.track in ("pad", "melody")):
+            if mix is None:
+                mix = np.zeros((total, 2), dtype=buf_dtype)
+                if reverb_amount > 0:
+                    send = np.zeros((total, 2), dtype=buf_dtype)
+            g0, g1, rv, pan = direct_gains.get(n.track, (float(dsp.db_to_amp(-6.0) * np.cos(np.pi / 4)),
+                                                         float(dsp.db_to_amp(-6.0) * np.sin(np.pi / 4)), 0.5, 0.0))
+            pans[n.track] = pan
+            seg_f = seg.astype(buf_dtype, copy=False)
+            c0 = seg_f * np.float32(g0)
+            c1 = seg_f * np.float32(g1)
+            mix[s0:e, 0] += c0
+            mix[s0:e, 1] += c1
+            if send is not None and rv:
+                send[s0:e, 0] += c0 * np.float32(rv)
+                send[s0:e, 1] += c1 * np.float32(rv)
+        else:
+            track_buf = stems.get(n.track)
+            if track_buf is None:
+                track_buf = np.zeros(total, dtype=buf_dtype)
+                stems[n.track] = track_buf
+            track_buf[s0:e] += seg
+    if mix is None:
+        mix = np.zeros((total, 2), dtype=buf_dtype)
+        if reverb_amount > 0:
+            send = np.zeros((total, 2), dtype=buf_dtype)
+    for name in list(stems.keys()):
+        mono = stems.pop(name)
         g, pan, rv = MIX.get(name, (-6.0, 0.0, 0.5))
         pans[name] = pan
+        scaled = mono * dsp.db_to_amp(g)
+        del mono
         if timbre == "v2" and name == "pad":
-            st = _chorus(mono * dsp.db_to_amp(g), sr)  # width from modulation, not hard panning
+            st = _chorus(scaled, sr).astype(buf_dtype, copy=False)  # width from modulation, not hard panning
         else:
-            st = dsp.pan_stereo(mono * dsp.db_to_amp(g), pan)
+            st = dsp.pan_stereo(scaled, pan)
+        del scaled
         if timbre == "v2" and name == "melody":
-            st = _echo(st, sr, 0.75 * spb)  # dotted-eighth repeats, alternating sides
+            st = _echo(st, sr, 0.75 * spb).astype(buf_dtype, copy=False)  # dotted-eighth repeats, alternating sides
         if keep_stems:  # long-form rendering skips stems: 5 stereo float64 tracks of 6 min is ~1.3 GB
             out[name] = st
         mix += st
-        send += st * rv
+        if send is not None and rv:
+            send += st * rv
+        if not keep_stems:
+            del st
     poll()
-    if reverb_amount > 0:
-        wet = dsp.reverb(send, sr, rng, seconds=2.2 + 2 * reverb_amount, wet=1.0, damping=damping)
-        mix += wet * reverb_amount
+    if reverb_amount > 0 and send is not None:
+        ir = dsp.synthetic_ir(sr, 2.2 + 2 * reverb_amount, rng, damping=damping).astype(buf_dtype, copy=False)
+        conv_fn = signal.oaconvolve if total > 4 * len(ir) else signal.fftconvolve
+        for ch in range(2):
+            wet_ch = conv_fn(send[:, ch], ir[:, ch])[:total]
+            mix[:, ch] += wet_ch * reverb_amount
+            del wet_ch
+        del send, ir
     if loop:  # wrap everything that rings past the loop end back onto its start
         mix[:tail] += mix[loop_len:loop_len + tail]
         mix = mix[:loop_len]
         for k in out:
             out[k][:tail] += out[k][loop_len:loop_len + tail]
             out[k] = out[k][:loop_len]
+    def _sosfilt_inplace(sos_arr, arr: np.ndarray) -> np.ndarray:
+        zi = np.zeros((sos_arr.shape[0], 2, arr.shape[1]), dtype=np.float64)
+        for s in range(0, len(arr), 262144):
+            e = min(len(arr), s + 262144)
+            y, zi = signal.sosfilt(sos_arr, arr[s:e], axis=0, zi=zi)
+            arr[s:e] = y
+        return arr
+
     apply = (lambda fn, x: _circular(fn, x)) if loop else (lambda fn, x: fn(x))
     if lofi:  # gentle tape-ish colour: low-pass + soft saturation + faint noise bed
-        mix = apply(lambda x: signal.sosfilt(dsp.butter("lowpass", 9000, sr, 2), x, axis=0), mix)
-        mix = np.tanh(mix * 1.3) / 1.3 + dsp.PinkSource(rng)(len(mix)) * 0.0015
+        if not loop and not keep_stems:
+            _sosfilt_inplace(dsp.butter("lowpass", 9000, sr, 2), mix)
+            for s in range(0, len(mix), 262144):
+                e = min(len(mix), s + 262144)
+                mix[s:e] = np.tanh(mix[s:e] * 1.3) / 1.3 + dsp.PinkSource(rng)(e - s) * 0.0015
+        else:
+            mix = apply(lambda x: signal.sosfilt(dsp.butter("lowpass", 9000, sr, 2), x, axis=0), mix)
+            mix = np.tanh(mix * 1.3) / 1.3 + dsp.PinkSource(rng)(len(mix)) * 0.0015
     if air_db:
         from app.audio.analysis import _biquad_highshelf
         b, a = _biquad_highshelf(sr, 4000.0, air_db)
         mix = apply(lambda x: signal.lfilter(b, a, x, axis=0), mix)
-    mix = apply(lambda x: signal.sosfilt(dsp.butter("highpass", 25, sr, 2), x, axis=0), mix)
+    if not loop and not keep_stems:
+        _sosfilt_inplace(dsp.butter("highpass", 25, sr, 2), mix)
+    else:
+        mix = apply(lambda x: signal.sosfilt(dsp.butter("highpass", 25, sr, 2), x, axis=0), mix)
     if loop:  # any rotation of a circular signal is still seamless: start where the level is steadiest
         off = _steady_cut(mix, sr, int(4 * spb * sr))
         return {"mix": np.roll(mix, -off, axis=0), "stems": {k: np.roll(v, -off, axis=0) for k, v in out.items()},
                 "loop_offset_s": round(off / sr, 4)}
     trim = int((c.seconds + 2.5) * sr)
+    if not keep_stems:
+        ni, no = min(int(0.01 * sr), trim), min(int(2.0 * sr), trim)
+        if ni:
+            mix[:ni] *= (np.sin(np.linspace(0, np.pi / 2, ni, dtype=np.float32)) ** 2)[:, None]
+        if no:
+            mix[trim - no:trim] *= (np.cos(np.linspace(0, np.pi / 2, no, dtype=np.float32)) ** 2)[:, None]
+        return {"mix": mix[:trim].copy(), "stems": {}}
     mix = dsp.fade(mix[:trim], sr, 0.01, 2.0)
     return {"mix": mix, "stems": {k: v[:trim] for k, v in out.items()}}
