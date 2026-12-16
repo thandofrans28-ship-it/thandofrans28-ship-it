@@ -31,7 +31,7 @@ from app.core.io import ROOT
 PIDFILE = ROOT / "logs" / "dashboard.pid"
 PORTFILE = ROOT / "logs" / "dashboard.port"
 HTML = Path(__file__).with_name("index.html")
-SERVE_ROOTS = [ROOT / "releases", ROOT / "production", ROOT / "benchmarks" / "runs"]
+SERVE_ROOTS = [ROOT / "releases", ROOT / "production", ROOT / "benchmarks" / "runs", ROOT / "voice-data"]
 MAX_QUEUE = 5
 CHUNK = 256 * 1024
 CT = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".ogg": "audio/ogg",
@@ -430,6 +430,15 @@ class H(BaseHTTPRequestHandler):
             with LOCK:
                 q = len(QUEUE)
             return self._send(200, {"ok": True, "pid": os.getpid(), "queued": q})
+        if path == "/api/voice/files":
+            vroot = ROOT / "voice-data"
+            clips = []
+            if vroot.exists():
+                for f in sorted(vroot.rglob("*"), key=lambda x: x.stat().st_mtime, reverse=True):
+                    if f.is_file() and f.suffix.lower() in (".wav", ".mp3", ".flac", ".ogg", ".m4a"):
+                        rel = f.relative_to(ROOT).as_posix()
+                        clips.append({"name": f.name, "rel": rel, "bytes": f.stat().st_size})
+            return self._send(200, {"clips": clips, "voice_dir": str(vroot)})
         if path.startswith("/files/"):
             target = (ROOT / unquote(path[len("/files/"):])).resolve()
             if not any(str(target).startswith(str(r.resolve()) + os.sep) for r in SERVE_ROOTS) or not target.is_file():
@@ -505,6 +514,33 @@ class H(BaseHTTPRequestHandler):
                 return self._send(404, {"error": f"no such preset {e}"})
             except (ValueError, TypeError, FileExistsError) as e:
                 return self._send(400, {"error": str(e)})
+        if path == "/api/voice/synthesize":
+            text = str(body.get("text", "")).strip()
+            name = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(body.get("name", "voice_clip")).strip())[:48] or "voice_clip"
+            rate = max(-4, min(4, int(body.get("rate", 0))))
+            if not text or len(text) > 2000:
+                return self._send(400, {"error": "text must be 1..2000 characters"})
+            out_dir = ROOT / "voice-data" / "tts-tests"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_wav = out_dir / f"{name}_{int(time.time())}.wav"
+            ps = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "$s.Rate = [int]$env:AF_TTS_RATE; "
+                "$s.SetOutputToWaveFile($env:AF_TTS_OUT); "
+                "$s.Speak($env:AF_TTS_TEXT); "
+                "$s.Dispose()"
+            )
+            env = {**os.environ, "AF_TTS_TEXT": text, "AF_TTS_OUT": str(out_wav), "AF_TTS_RATE": str(rate)}
+            try:
+                subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], check=True, capture_output=True, text=True, timeout=30, env=env)
+            except subprocess.CalledProcessError as e:
+                detail = (e.stderr or e.stdout or str(e)).strip()[:300]
+                return self._send(500, {"error": f"voice synthesis failed: {detail}"})
+            except Exception as e:
+                return self._send(500, {"error": f"voice synthesis failed: {e}"})
+            rel = out_wav.relative_to(ROOT).as_posix()
+            return self._send(201, {"name": out_wav.name, "rel": rel, "bytes": out_wav.stat().st_size, "consent_note": "Local non-deceptive voice studio render"})
         if path.startswith("/api/releases/") and path.endswith(("/approve", "/reject")):
             from app.cli import _set_approval
             seg = self._job_segment(path)
