@@ -58,3 +58,20 @@ def test_vault_graph_counts(tmp_path):
     assert g["orphans"] == ["P\\Lonely.md"] or g["orphans"] == ["P/Lonely.md"]
     assert len(g["placeholders"]) == 1 and g["placeholders"][0].endswith("B.md")
     assert g["hubs"][0]["inbound"] == 1
+
+
+def test_truncated_master_invalidates_cached_entry_and_version(tmp_path):
+    folder = tmp_path / "releases" / "audio"
+    folder.mkdir(parents=True)
+    wav = folder / "export.wav"
+    sf.write(wav, np.zeros((4800, 2)), 48000)
+    (folder / "manifest.json").write_text(json.dumps({
+        "job": "audio", "engine": "music", "files": {"master_wav": "export.wav"}
+    }))
+    before = library.scan(tmp_path)
+    assert before[0]["master"]["ok"]
+    wav.write_bytes(b"")
+    after = library.scan(tmp_path)
+    assert not after[0]["playable"]
+    assert after[0]["master"]["error"] == "empty file"
+    assert library.version(before) != library.version(after)

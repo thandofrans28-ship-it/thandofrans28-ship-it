@@ -7,7 +7,7 @@ from pathlib import Path
 from app.composers.theory import Composition
 from app.core.io import ffmpeg_path
 
-TRACK_PROGRAMS = {"pad": 89, "melody": 0, "arp": 46, "bass": 33}  # GM program numbers (0-based)
+TRACK_PROGRAMS = {"pad": 89, "melody": 0, "arp": 46, "bass": 33, "fx": 119}  # GM programs (0-based); 119 reverse cymbal
 
 
 def export_midi(c: Composition, path: Path) -> Path:

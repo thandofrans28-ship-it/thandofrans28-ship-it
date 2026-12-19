@@ -90,6 +90,7 @@
 <nav aria-label="Sections">
   <div class="brand">AUDIOFORGE<small>local studio · 127.0.0.1</small></div>
   <button data-tab="studio">Studio</button>
+  <button data-tab="voice">Voice Studio</button>
   <button data-tab="library">Library</button>
   <button data-tab="jobs">Jobs <span class="badge" id="jobbadge" hidden></span></button>
   <button data-tab="batch">Batch &amp; album</button>
@@ -102,6 +103,25 @@
 </nav>
 
 <main>
+  <section id="voice">
+    <h1>Voice Studio</h1>
+    <p class="lede">Synthesize local narration &amp; audition clips stored in <code>voice-data/</code>. Strictly for original non-deceptive voiceovers and your own consented voice workflows.</p>
+    <div class="cols">
+      <div class="panel">
+        <h2>Local Narration Synth</h2>
+        <form id="vf">
+          <label for="vname">Clip name</label><input id="vname" value="narrator_take">
+          <label for="vrate">Speaking rate (-4 slow .. +4 fast)</label><input id="vrate" type="number" min="-4" max="4" value="0">
+          <label for="vtext">Script text</label><textarea id="vtext" rows="4" placeholder="Enter narration or vocal test line..."></textarea>
+          <div style="margin-top:12px"><button class="btn primary" type="submit">Generate WAV</button> <span id="vmsg" class="meta"></span></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>Voice Library (<code>voice-data/</code>)</h2>
+        <div id="voicelist" class="meta">Loading clips...</div>
+      </div>
+    </div>
+  </section>
   <section id="studio">
     <h1>Studio</h1>
     <p class="lede">Compose one track or sound. Jobs run one at a time; you can leave this page and the player keeps playing.</p>
@@ -430,7 +450,17 @@ loaders.jobs = () => { JOBSIG = ""; loadJobs(); };
 let OPT = null;
 function fillPresets() { const e = $("engine").value, s = $("preset"); s.innerHTML = "";
   const list = e === "music" ? OPT.styles : e === "game" ? [] : OPT.presets[e];
-  $("presetBox").style.display = list.length ? "" : "none"; list.forEach((p) => s.add(new Option(p, p))); }
+  $("presetBox").style.display = list.length ? "" : "none"; list.forEach((p) => s.add(new Option(p, p)));
+  if (e === "music") {
+    j("/api/genres").then(({genres}) => {
+      if ($("engine").value !== "music") return;
+      const rows = new Map(genres.filter(g => g.preset).map(g => [g.preset, g]));
+      for (const opt of s.options) {
+        const row = rows.get(opt.value);
+        if (row) opt.text = row.name + (row.bpm_status === "ENGINE" && row.status === "Experimental" ? " · synthetic study" : "");
+      }
+    }).catch(() => {}); // Preserve the playable engine keys if metadata is unavailable.
+  } }
 function studioBrief() { const e = $("engine").value;
   const b = { engine: e, duration: +$("duration").value, variations: +$("variations").value, seed: +$("seed").value,
               loop: $("loop").checked, video: $("video").checked, notes: $("brief").value };
@@ -487,12 +517,22 @@ $("lf").onsubmit = async (ev) => { ev.preventDefault(); const minutes = +$("lfcu
   catch (err) { $("lfmsg").textContent = err.message; } };
 
 /* ---------- genres, experiments, knowledge, system (loaded when opened) ---------- */
+loaders.voice = async () => { try { const v = await j("/api/voice/files");
+  $("voicelist").innerHTML = v.clips.length ? `<table><tbody>${v.clips.map((c) => `<tr class="track" data-key="${esc(c.rel)}"><td><button class="playbtn vp" data-rel="${esc(c.rel)}" data-title="${esc(c.name)}" aria-label="Play ${esc(c.name)}">&#9654;</button></td><td class="mono">${esc(c.name)}</td><td class="mono">${(c.bytes/1024).toFixed(1)} KB</td></tr>`).join("")}</tbody></table>` : "No voice clips yet.";
+  } catch (e) { $("voicelist").textContent = e.message; } };
+$("voicelist").addEventListener("click", (e) => { const b = e.target.closest("button.vp"); if (!b) return;
+  const all = [...$("voicelist").querySelectorAll("button.vp")].map((x) => ({ key: x.dataset.rel, title: x.dataset.title, engine: "voice studio", relDir: x.dataset.rel.split("/").slice(0, -1).join("/"), asset: x.dataset.rel.split("/").pop() }));
+  QUEUE = all; playAt(all.findIndex((t) => t.key === b.dataset.rel)); });
+$("vf").onsubmit = async (ev) => { ev.preventDefault(); $("vmsg").textContent = "Synthesizing...";
+  try { const r = await j("/api/voice/synthesize", { method: "POST", body: JSON.stringify({ name: $("vname").value, rate: +$("vrate").value, text: $("vtext").value }) });
+    $("vmsg").textContent = `Saved ${r.name} (${(r.bytes/1024).toFixed(1)} KB)`; loaders.voice(); }
+  catch (err) { $("vmsg").textContent = err.message; } };
 loaders.genres = async () => { try { const g = await j("/api/genres");
   $("genretable").innerHTML = `<p class="meta">Status is computed from the real library: Experimental (no preset or no demo) · Partial · Tested (≥ 3 seeds, all QA passed, groove test) · Production-ready (Tested + a human approved a demo). QA measures cleanliness, not genre feel.</p>
   <table><thead><tr><th>Genre</th><th>Family</th><th>BPM</th><th>Preset</th><th>Demos (seeds)</th><th>QA passed</th><th>Status</th></tr></thead><tbody>${g.genres.map((x) =>
     `<tr><td><b>${esc(x.name)}</b><div class="meta">${esc(x.summary || "")}</div></td><td>${esc(x.family)}</td>
      <td class="mono" title="${esc(x.bpm_source)}">${esc(x.bpm?.join("–") || "—")}<div class="meta">${esc(x.bpm_status)}</div></td>
-     <td class="mono">${esc(x.preset || "—")}</td><td class="mono">${x.demos} (${x.seeds})</td><td class="mono">${x.demos ? `${x.qa_passed}/${x.demos}` : "—"}</td>
+     <td class="mono">${esc(x.preset || "Unavailable")}</td><td class="mono">${x.demos} (${x.seeds})</td><td class="mono">${x.demos ? `${x.qa_passed}/${x.demos}` : "—"}</td>
      <td><span class="pill ${x.status === "Tested" || x.status === "Production-ready" ? "ok" : "warn"}">${esc(x.status)}</span></td></tr>`).join("")}</tbody></table>`;
   } catch (e) { $("genretable").textContent = e.message; } };
 loaders.experiments = async () => { try { const x = await j("/api/experiments");
@@ -532,7 +572,7 @@ async function init() {
   Object.keys(OPT.longform).forEach((m) => $("lfmode").add(new Option(m, m)));
   const fillDur = () => { const s = $("lfdur"); s.innerHTML = ""; OPT.longform[$("lfmode").value].forEach((n) => s.add(new Option(n >= 60 ? `${n / 60} h` : `${n} min`, n))); };
   $("lfmode").onchange = fillDur; fillDur(); OPT.beds.forEach((b) => $("lfbed").add(new Option(b, b)));
-  j("/api/genres").then((g) => $("genreNote").textContent = `${g.genres.length} genres in the taxonomy; ${g.genres.filter((x) => x.status !== "planned").length} have an engine profile. See Genres.`).catch(() => $("genreNote").textContent = "");
+  j("/api/genres").then((g) => $("genreNote").textContent = `${g.genres.length} genres in the taxonomy; ${g.genres.filter((x) => Boolean(x.preset)).length} have an engine profile. See Genres.`).catch(() => $("genreNote").textContent = "");
   const h = location.hash.slice(1); show(h && document.querySelector(`main > section#${CSS.escape(h)}`) ? h : "library");
   loadLibrary(true).catch(() => {}); loadJobs().catch(() => {});
   setInterval(() => { if (!document.hidden) loadJobs().catch(() => {}); }, 2500);

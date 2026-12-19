@@ -154,7 +154,7 @@ def test_every_style_renders(style):
     c = theory.compose(style, 3, 20)
     r = synth.render(c, 22050, 3, 0.2)
     assert np.isfinite(r["mix"]).all() and np.abs(r["mix"]).max() > 0.01
-    assert set(r["stems"]) <= {"pad", "melody", "bass", "drums", "arp"}
+    assert set(r["stems"]) <= {"pad", "melody", "bass", "drums", "arp", "fx"}  # fx: builds-and-drops riser
 
 
 def test_melody_strong_beats_use_chord_tones():

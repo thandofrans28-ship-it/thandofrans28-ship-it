@@ -6,7 +6,7 @@ One entry per release folder (`releases/<job>/manifest.json`), with its master a
   `ensure_preview()` encodes a missing one once with FFmpeg and records it in `preview.json`, so playing a
   track never re-encodes anything.
 
-The scan is cached per manifest mtime: a dashboard poll re-reads nothing unless a manifest changed.
+Cache keys include the manifest, preview sidecar and referenced media.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from app.core.io import ROOT
 AUDIO_EXT = {".flac", ".wav", ".mp3", ".ogg", ".opus", ".m4a"}
 BROWSER_OK = {".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a"}  # Chromium/Edge/Firefox play these natively
 PREVIEW_TOLERANCE_S = 0.5  # MP3 encoders pad a few frames; also allow 0.2 % of the length
-_CACHE: dict[Path, tuple[float, dict]] = {}
+_CACHE: dict[Path, tuple[tuple, dict]] = {}
 
 
 def _ffprobe_duration(p: Path) -> float | None:
@@ -97,21 +97,35 @@ def _entry(manifest_path: Path) -> dict:
     return e
 
 
+def _fingerprint(mp: Path, entry: dict) -> tuple:
+    """Detect a missing, replaced or truncated export even if the manifest stayed put."""
+    paths = [mp, mp.parent / "preview.json"]
+    for kind in ("master", "preview"):
+        if entry.get(kind):
+            paths.append(Path(entry[kind]["path"]))
+    def stamp(path):
+        try:
+            stat = path.stat()
+            return stat.st_mtime_ns, stat.st_size
+        except OSError:
+            return None
+    return tuple(stamp(path) for path in paths)
+
+
 def scan(root: Path = ROOT, include_cancelled: bool = False) -> list[dict]:
-    """All releases, newest first. Re-reads a release only when its manifest (or preview sidecar) changed.
+    """All releases, newest first. Re-reads a release when metadata or media change.
     A cancelled render keeps its partial files and CANCELLED manifest on disk (never deleted), but it is not a
     finished track, so it stays out of the library unless include_cancelled is set."""
     out = []
     for mp in (root / "releases").glob("*/manifest.json"):
-        side = mp.parent / "preview.json"
-        key = mp.stat().st_mtime + (side.stat().st_mtime if side.exists() else 0)
         hit = _CACHE.get(mp)
-        if hit is None or hit[0] != key:
+        if hit is None or hit[0] != _fingerprint(mp, hit[1]):
             try:
-                hit = (key, _entry(mp))
-            except (OSError, ValueError) as ex:
-                hit = (key, {"job": mp.parent.name, "dir": str(mp.parent), "title": mp.parent.name,
-                             "error": f"bad manifest: {ex}", "playable": False})
+                entry = _entry(mp)
+            except (OSError, ValueError, TypeError, AttributeError) as ex:
+                entry = {"job": mp.parent.name, "dir": str(mp.parent), "title": mp.parent.name,
+                         "error": f"bad manifest: {ex}", "playable": False}
+            hit = (_fingerprint(mp, entry), entry)
             _CACHE[mp] = hit
         if include_cancelled or hit[1].get("status") != "CANCELLED":
             out.append(hit[1])
@@ -121,7 +135,7 @@ def scan(root: Path = ROOT, include_cancelled: bool = False) -> list[dict]:
 
 def version(entries: list[dict]) -> str:
     """Short hash of the library: the dashboard re-renders the list only when this changes."""
-    blob = json.dumps([(e["job"], e.get("status"), (e.get("preview") or {}).get("size_bytes")) for e in entries])
+    blob = json.dumps([(e["job"], e.get("status"), e.get("playable"), e.get("master"), e.get("preview")) for e in entries])
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
 
 

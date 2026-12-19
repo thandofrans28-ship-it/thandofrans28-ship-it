@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from app.composers import sketches
+
 SCALES = {
     "major": [0, 2, 4, 5, 7, 9, 11], "minor": [0, 2, 3, 5, 7, 8, 10],
     "dorian": [0, 2, 3, 5, 7, 9, 10], "mixolydian": [0, 2, 4, 5, 7, 9, 10],
@@ -81,7 +83,17 @@ PRESETS = {
     "ukg_2step": dict(tempo=(128, 132), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.58,
                       bars_per_chord=1, drums="ukg_2step", roles={"pad": "keys", "melody": "pluck", "bass": "bass"},
                       density=0.5, reverb=0.2),
+    # builds-and-drops presets (2026-12-12): form in app/composers/arrangement.py. Tempo sources in genres.py.
+    "techno":    dict(tempo=(125, 140), scales=["minor", "dorian"], sevenths=False, swing=0.0, swing16=0.5,
+                      bars_per_chord=2, drums="techno", roles={"pad": "pad", "melody": "pluck", "bass": "bass",
+                      "arp": "pluck"}, density=0.35, reverb=0.2, arrangement="edm"),
+    "dnb":       dict(tempo=(170, 174), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.5,
+                      bars_per_chord=2, drums="dnb", roles={"pad": "strings", "melody": "lead", "bass": "bass",
+                      "arp": "pluck"}, density=0.4, reverb=0.25, arrangement="edm"),
 }
+
+
+PRESETS.update({k: sketches.preset(k, v) for k, v in sketches.SKETCHES.items()})
 
 
 @dataclass
@@ -242,17 +254,25 @@ def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: 
     total_bars = bars_override or max(cycle, int(round(target_seconds * tempo / 60 / 4 / cycle)) * cycle)
     # form: intro, A, B, (break), A', outro in multiples of the chord cycle
     cycles = max(1, total_bars // cycle)
-    if loop:
-        plan = ["A"] if cycles == 1 else ["A", "B"] if cycles <= 3 else ["A", "B", "A2", "B2"]
+    # builds-and-drops presets use their own form; a loop or a fixed bar count falls back to the A/B form
+    edm = pr.get("arrangement") == "edm" and not loop and bars_override is None
+    if edm:
+        from app.composers import arrangement
+        if variation:
+            raise ValueError("variation is not supported by the builds-and-drops arrangement")
+        sections = arrangement.sections(tempo, target_seconds, open_start, open_end)
     else:
-        plan = (["A"] if cycles == 1 else ["intro", "A", "outro"] if cycles <= 3 else
-                ["intro", "A", "B", "A2", "outro"] if cycles <= 6 else
-                ["intro", "A", "B", "break", "A2", "B2", "outro"])
-        plan = [s for s in plan if not (open_start and s == "intro" or open_end and s == "outro")] or ["A"]
-    per =[cycles // len(plan)] * len(plan)
-    for i in range(cycles - sum(per)):
-        per[1 + i % max(1, len(plan) - 2)] += 1
-    sections = [(name, n * cycle) for name, n in zip(plan, per) if n > 0]
+        if loop:
+            plan = ["A"] if cycles == 1 else ["A", "B"] if cycles <= 3 else ["A", "B", "A2", "B2"]
+        else:
+            plan = (["A"] if cycles == 1 else ["intro", "A", "outro"] if cycles <= 3 else
+                    ["intro", "A", "B", "A2", "outro"] if cycles <= 6 else
+                    ["intro", "A", "B", "break", "A2", "B2", "outro"])
+            plan = [s for s in plan if not (open_start and s == "intro" or open_end and s == "outro")] or ["A"]
+        per = [cycles // len(plan)] * len(plan)
+        for i in range(cycles - sum(per)):
+            per[1 + i % max(1, len(plan) - 2)] += 1
+        sections = [(name, n * cycle) for name, n in zip(plan, per) if n > 0]
     title = f"{ADJ[int(rng.integers(len(ADJ)))]} {NOUN[int(rng.integers(len(NOUN)))]}"
     motif_a, motif_b = make_motif(rng, pr["density"]), make_motif(rng, pr["density"])
     comp = Composition(title=title, style=style, tempo=tempo, key_root=key_root, scale=scale, progression=prog,
@@ -265,7 +285,10 @@ def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: 
             var["b_progression"] = make_progression(brng, prog_len)
             if var["b_progression"] != prog:
                 break
-    _write_parts(comp, rng, pr, motif_a, motif_b, var)
+    if edm:
+        arrangement.write_parts(comp, rng, pr, motif_a, motif_b)
+    else:
+        _write_parts(comp, rng, pr, motif_a, motif_b, var)
     return comp
 
 
@@ -295,8 +318,17 @@ def _write_parts(c: Composition, rng, pr, motif_a, motif_b, var: dict):
             if b % bpc == 0:
                 v = voice_lead(prev_voicing, tones, 52 + vs, 74 + vs)
                 prev_voicing = v
-                for p in v:
-                    c.notes.append(Note(beat0, 4.0 * bpc, p, 0.45 + 0.2 * energy, "pad"))
+                sketch = sketches.SKETCHES.get(c.style)
+                if sketch:
+                    for offset, duration in sketch.chords:
+                        for i, pitch in enumerate(sorted(v)):
+                            delay = (i * .035 if c.style == "acoustic" else
+                                     i * .18 if c.style == "guitar_instrumental" else 0)
+                            c.notes.append(Note(beat0 + offset / 4 + delay, duration / 4 - delay,
+                                                pitch, (.4 + .2 * energy) * (.86 if offset else 1), "pad"))
+                else:
+                    for p in v:
+                        c.notes.append(Note(beat0, 4.0 * bpc, p, 0.45 + 0.2 * energy, "pad"))
             # bass
             if "bass" in has and sec != "intro" or (sec == "intro" and energy > 0.5):
                 c.notes.extend(_bass_bar(c, rng, beat0, tones[0] - 12 if tones[0] - 12 >= 28 else tones[0], energy))
@@ -307,12 +339,15 @@ def _write_parts(c: Composition, rng, pr, motif_a, motif_b, var: dict):
                 for i in range(int(4 / step)):
                     c.notes.append(Note(beat0 + i * step, step * 0.9, arp[i % len(arp)] + 12, 0.35 * energy, "arp"))
             # melody: develop the motif across a 4-bar phrase, snap to chord tones on strong beats
-            if mel_on:
+            sparse = c.style in {"meditation", "minimalist", "afro_tech", "dubstep"}
+            if mel_on and (not sparse or b % 2 == 0):
                 ph = develop(motif, rng, plan[b % 4])
                 if rng.uniform() < 0.15:
                     ph = develop(ph, rng, "rhythm")
                 anchor = min(mel_pool, key=lambda p: abs(p - (tones[0] + 24 if last_pitch is None else last_pitch)))
                 ai = mel_pool.index(anchor)
+                if c.style == "meditation":
+                    ph = ph[:1]
                 for o, d, s in ph:
                     idx = int(np.clip(ai + s, 0, len(mel_pool) - 1))
                     p = mel_pool[idx]
@@ -369,6 +404,13 @@ DRUM_KITS = {  # GM-ish note numbers: 36 kick, 38 snare, 39 clap, 42 closed hat,
              70: [0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75]},
     "ukg_2step": {36: [0, 2.5], 38: [1, 3], 42: [0.25, 0.5, 0.75, 1.25, 1.5, 1.75, 2.25, 2.5, 2.75, 3.25, 3.5, 3.75],
                   37: [1.75, 3.75]},
+    # NI "How to make techno": kick on every beat, hat on every off-beat, clap on 2 and 4, plus "a few extra
+    # snare hits and an additional syncopated hi-hat" (positions below are a design choice)
+    "techno": {36: [0, 1, 2, 3], 39: [1, 3], 46: [0.5, 1.5, 2.5, 3.5], 42: [0.75, 2.25, 3.75], 38: [3.75],
+               37: [1.75, 3.25]},
+    # NI "How to produce a drum and bass track": snares on beats 2 and 4, kicks on the 1st and 6th 8th notes,
+    # shuffles on every 8th; the extra phrase-end snare is arrangement.PHRASE_END. 37 rim: design choice
+    "dnb": {36: [0, 2.5], 38: [1, 3], 42: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], 37: [1.75, 3.25]},
 }
 
 GENRE_BASS = {  # bar patterns: (onset beat, duration beats, interval above the chord root)
@@ -382,7 +424,16 @@ GENRE_BASS = {  # bar patterns: (onset beat, duration beats, interval above the 
     "gqom": [[(0, 1.2, 0), (1.5, 0.6, 0), (2.75, 0.9, -2)]],
     "ukg_2step": [[(0, 0.6, 0), (0.75, 0.4, 12), (1.5, 0.4, 0), (2.5, 0.6, 7), (3.25, 0.4, 0)],
                   [(0, 0.4, 0), (1.0, 0.4, 12), (1.75, 0.6, 0), (2.5, 0.4, 0), (3.5, 0.4, 10)]],
+    # design choices (no source): techno bass rolls between the kicks; d&b bass follows the 1 and 6th-8th kicks
+    "techno": [[(0.5, 0.2, 0), (0.75, 0.2, 0), (1.5, 0.2, 0), (1.75, 0.2, 0), (2.5, 0.2, 0), (2.75, 0.2, 0),
+                (3.5, 0.2, 0), (3.75, 0.2, 12)]],
+    "dnb": [[(0, 1.4, 0), (2.5, 1.0, 0), (3.5, 0.4, 7)], [(0, 0.6, 0), (0.75, 0.6, 0), (2.5, 1.4, -2)]],
 }
+
+
+DRUM_KITS.update({k: sketches.drum_pattern(v) for k, v in sketches.SKETCHES.items() if v.kick})
+GENRE_BASS.update({k: [sketches.bass_phrase(k, v, a) for a in (False, True)]
+                   for k, v in sketches.SKETCHES.items() if v.low})
 
 
 def _drum_bar(kit, rng, beat0, energy, sec):

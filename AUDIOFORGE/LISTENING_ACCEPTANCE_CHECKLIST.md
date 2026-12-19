@@ -1,6 +1,6 @@
 # AudioForge — Human Listening & Mastering Acceptance Checklist
 
-> **Purpose:** Automated DSP gates (`dsp_audit.py`, `test_longform.py`, `test_audio_audit.py`) verify numerical loudness (`LUFS-I`), true-peak ceiling (`dBTP`), stereo correlation, crest factor, spectral balance, and click-free sample continuity at movement boundaries. **Automated DSP metrics NEVER substitute for human listening sign-off** before commercial YouTube upload, streaming distribution, or sample-pack release.
+> The WAV auditor measures sample peaks, RMS and stereo correlation across the recording. Spectral and low-end measurements cover the first 16 seconds. Check integrated loudness and true peak separately in the mastering report. Human listening approval is required before release.
 
 ---
 
@@ -10,7 +10,7 @@ Run inside `C:\Dev\thandofrans28-ship-it\AUDIOFORGE`:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest --tb=short -q
-py -3.12 C:\Dev\thandofrans28-ship-it\AUDIOFORGE\dsp_audit.py
+.\.venv\Scripts\python.exe scripts\dsp_audit.py "path\to\your-export.wav"
 ```
 
 Required objective bounds:
