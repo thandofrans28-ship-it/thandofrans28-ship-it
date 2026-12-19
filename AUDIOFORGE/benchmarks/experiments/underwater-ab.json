@@ -1,0 +1,15 @@
+{"_note": "Phase D controlled comparison. Same engine, duration, seed and candidate count as accept-ambient-ocean; only the underwater layer extras differ. Run: python scripts/run_experiment.py benchmarks/experiments/underwater-ab.json",
+ "briefs": [
+  {"id": "exp-uw-A0-stable", "engine": "ambient", "duration": 120, "seed": 102, "variations": 3, "video": false,
+   "layers": [{"type": "underwater", "gain_db": -6, "density": 0.4},
+              {"type": "whale", "gain_db": -12, "density": 0.6},
+              {"type": "drone", "gain_db": -22, "brightness": 0.15, "movement": 0.1}]},
+  {"id": "exp-uw-A-dark", "engine": "ambient", "duration": 120, "seed": 102, "variations": 3, "video": false,
+   "layers": [{"type": "underwater", "gain_db": -6, "density": 0.4, "low_cut_hz": 25},
+              {"type": "whale", "gain_db": -12, "density": 0.6},
+              {"type": "drone", "gain_db": -22, "brightness": 0.15, "movement": 0.1}]},
+  {"id": "exp-uw-B-detailed", "engine": "ambient", "duration": 120, "seed": 102, "variations": 3, "video": false,
+   "layers": [{"type": "underwater", "gain_db": -6, "density": 0.4, "low_cut_hz": 25, "detail": 0.6},
+              {"type": "whale", "gain_db": -12, "density": 0.6},
+              {"type": "drone", "gain_db": -22, "brightness": 0.15, "movement": 0.1}]}
+ ]}

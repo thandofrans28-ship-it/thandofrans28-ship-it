@@ -1,0 +1,68 @@
+{
+  "file": "deep-underwater-soundscape-102000.mp3",
+  "readable": true,
+  "sample_rate": 44100,
+  "channels": 2,
+  "subtype": "FLOAT (decoded)",
+  "duration_s": 120.0,
+  "peak_dbfs": -6.19,
+  "true_peak_dbtp": -6.18,
+  "clipping_samples_over_0dbfs": 0,
+  "integrated_lufs": -23.0,
+  "loudness_range_lu": 7.96,
+  "rms_dbfs": [
+    -22.97,
+    -23.07
+  ],
+  "dc_offset": [
+    -0.0,
+    0.0
+  ],
+  "silence_fraction": 0.0058,
+  "leading_silence_s": 0.3,
+  "trailing_silence_s": 0.4,
+  "max_rise_db_per_100ms": 14.95,
+  "click_events": 0,
+  "non_finite_samples": false,
+  "excluded_fade_s": [
+    0.0,
+    0.0
+  ],
+  "lr_balance_db": 0.11,
+  "lr_correlation": 0.172,
+  "loop": {
+    "join_jump_ratio": 0.005,
+    "level_step_db": 8.19
+  },
+  "codec": "mp3",
+  "bitrate_kbps": 256,
+  "container_duration_s": 120.0,
+  "band_energy_pct": {
+    "0-20Hz": 12.045,
+    "20-60Hz": 31.7475,
+    "60-250Hz": 38.0285,
+    "250-500Hz": 16.1416,
+    "500-2000Hz": 2.0318,
+    "2000-6000Hz": 0.0056,
+    "6000-22050Hz": 0.0
+  },
+  "spectral_centroid_hz": 130.4,
+  "spectral_bandwidth_hz": 147.9,
+  "rolloff85_hz": 277.2,
+  "mid_side_ratio_db": 1.51,
+  "mono_folddown_loss_db": 2.32,
+  "repetition": {
+    "blocks": 60,
+    "max_spectral_similarity": 0.999,
+    "at_s": [
+      0.0,
+      100.0
+    ],
+    "max_block_corr": -0.033,
+    "spectral_flux": 2.308
+  },
+  "fades": {
+    "head_vs_body_db": -32.0,
+    "tail_vs_body_db": -40.2
+  }
+}

@@ -208,15 +208,32 @@ class UnderwaterLayer(EventLayer):
         super().__init__(sr, rng, p)
         self.brown = dsp.BrownSource(rng)
         self.lp = dsp.StatefulFilter(dsp.butter("lowpass", 180 + 300 * p.brightness, sr, 3), 2)
+        # Opt-in extras (defaults reproduce the stable-2 output exactly):
+        # low_cut_hz removes subsonic brown-noise energy; detail (0..1) adds brighter, denser
+        # bubbles and a faint 2.5-7 kHz particle texture.
+        lc = float(p.extra.get("low_cut_hz", 0.0))
+        self.low_cut = dsp.StatefulFilter(dsp.butter("highpass", lc, sr, 2), 2) if lc > 0 else None
+        self.detail = float(p.extra.get("detail", 0.0))
+        if self.detail > 0:
+            self.sparkle = dsp.StatefulFilter(dsp.butter("bandpass", (2500, 7000), sr, 2), 2)
+            self.sparkle_mod = dsp.SmoothRandom(rng, 0.05, sr)
+
+    def rate(self) -> float:
+        return super().rate() * (1 + 2 * self.detail)
 
     def bed(self, n):
-        return self.widen(self.lp(self.brown(n, self.sr)) * 0.2) * self.modulation(n)[:, None]
+        x = self.lp(self.brown(n, self.sr)) * 0.2
+        if self.low_cut is not None:
+            x = self.low_cut(x)
+        if self.detail > 0:
+            x = x + self.sparkle(self.rng.standard_normal((n, 2))) * (0.004 * self.detail) * self.sparkle_mod(n)[:, None]
+        return self.widen(x) * self.modulation(n)[:, None]
 
     def make_event(self):  # a bubble: a short upward-gliding sine
         dur = self.rng.uniform(0.02, 0.09)
         m = int(dur * self.sr)
         t = np.arange(m) / self.sr
-        f0 = self.rng.uniform(250, 900)
+        f0 = self.rng.uniform(250, 900 * (1 + self.detail))
         ph = dsp.TWO_PI * np.cumsum(f0 * (1 + 2.5 * t / dur)) / self.sr
         ev = np.sin(ph) * np.sin(np.pi * t / dur) ** 2 * self.rng.uniform(0.02, 0.08)
         return dsp.pan_stereo(ev, self.rng.uniform(-1, 1) * self.p.width)
@@ -320,7 +337,12 @@ class ThunderLayer(EventLayer):
         env[:att] *= np.linspace(0, 1, att) ** 2
         bumps = dsp.SmoothRandom(self.rng, 2.0, self.sr)(m)
         x = x * env * (0.4 + 0.6 * bumps) * 12.0 * (0.4 + 0.6 * self.p.intensity)
-        return dsp.reverb(x, self.sr, self.rng, seconds=2.0, wet=0.4, damping=800)
+        y = dsp.reverb(x, self.sr, self.rng, seconds=2.0, wet=0.4, damping=800)
+        cap = self.p.extra.get("peak_cap")
+        if cap:  # opt-in: scale each strike (pure gain, no distortion) so it cannot dwarf the bed
+            target = float(cap) * self.rng.uniform(0.5, 1.0)
+            y = y * min(1.0, target / (float(np.abs(y).max()) + 1e-12))
+        return y
 
 
 class DroneLayer(Layer):

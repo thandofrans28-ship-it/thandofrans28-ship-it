@@ -1,0 +1,7 @@
+{
+  "_note": "Local paths of external tools AudioForge calls. Each tool is also listed in config/dependency-register.json (licence) and reports/integrations-registry.md (status, tests). Env vars override: AUDIOFORGE_FLUIDSYNTH, AUDIOFORGE_SF2.",
+  "soundfont": {
+    "fluidsynth": "C:/tools/fluidsynth/v2.6.3/fluidsynth-v2.6.3-win10-x64-cpp11/bin/fluidsynth.exe",
+    "sf2": "C:/tools/soundfonts/GeneralUser-GS-v2.0.3.sf2"
+  }
+}

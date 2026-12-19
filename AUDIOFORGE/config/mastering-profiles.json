@@ -1,6 +1,13 @@
 {
   "_note": "Per-content targets. 'source' says where a number comes from and whether it was read on a primary page in this project's research (see vault 01 - Research/Monetisation Compliance.md). UNVERIFIED numbers are project defaults until checked; change them here, never in code.",
   "profiles": {
+    "background": {
+      "mode": "loudness", "target_lufs": -20.0, "ceiling_dbtp": -1.0, "allow_limiter": false, "bit_depth": 24,
+      "source": "Project choice (2026-12-05) for long-form study/work/dining music: about 6 LU under Spotify's verified -14 LUFS reference so it sits behind speech and activity; no limiter (long files stream); true peak kept 1 dB under full scale. Not a platform requirement.",
+      "gates": {"lufs_tolerance": 1.5, "max_dc": 0.001, "max_silence_fraction": 0.05, "max_rise_db": 40.0,
+                "rise_hard": false, "max_clicks": 3, "clicks_hard": false, "max_lr_balance_db": 3.0,
+                "min_lr_correlation": 0.0}
+    },
     "sleep": {
       "mode": "loudness", "target_lufs": -30.0, "ceiling_dbtp": -3.0, "allow_limiter": false, "bit_depth": 24,
       "source": "Project choice: quiet, restrained level for overnight listening; no limiting so no pumping. Not a platform requirement.",
@@ -10,7 +17,7 @@
     },
     "ambient": {
       "mode": "loudness", "target_lufs": -23.0, "ceiling_dbtp": -1.0, "allow_limiter": false, "bit_depth": 24,
-      "source": "EBU R128 programme loudness -23 LUFS, max true peak -1 dBTP (UNVERIFIED this session: tech.ebu.ch unreachable).",
+      "source": "EBU R128 programme loudness -23 LUFS (VERIFIED, https://tech.ebu.ch/publications/r128 v5.0 Nov 2023, checked 2026-12-04); max true peak -1 dBTP (VERIFIED from tech.ebu.ch R128/Tech 3343 excerpts, PDF not machine-readable; checked 2026-12-04).",
       "gates": {"lufs_tolerance": 1.0, "max_dc": 0.001, "max_silence_fraction": 0.03, "max_rise_db": 10.0,
                 "max_clicks": 0, "clicks_hard": true, "max_lr_balance_db": 3.0, "min_lr_correlation": -0.2,
                 "max_loop_jump_ratio": 1.5, "max_loop_level_step_db": 3.0}
@@ -24,7 +31,7 @@
     },
     "music": {
       "mode": "loudness", "target_lufs": -14.0, "ceiling_dbtp": -1.0, "allow_limiter": true, "bit_depth": 24,
-      "source": "Spotify loudness normalisation reference -14 LUFS, -1 dBTP (UNVERIFIED this session: support.spotify.com unreachable).",
+      "source": "Spotify loudness normalisation reference -14 LUFS; true peak at or below -1 dBTP, below -2 dBTP if master is louder than -14 LUFS (VERIFIED, https://support.spotify.com/us/artists/article/loudness-normalization/, checked 2026-12-04). YouTube publishes no official target (UNVERIFIED, third parties only).",
       "gates": {"lufs_tolerance": 1.5, "lufs_hard": false, "max_dc": 0.001, "max_silence_fraction": 0.08,
                 "max_rise_db": 40.0, "rise_hard": false, "max_clicks": 3, "clicks_hard": false,
                 "max_lr_balance_db": 3.0, "min_lr_correlation": 0.0}

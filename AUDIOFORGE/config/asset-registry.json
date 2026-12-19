@@ -1,4 +1,15 @@
 {
   "_note": "Register every external file (sample, recording, image, font, model) before production use. Key = path relative to AUDIOFORGE/. Unregistered assets block release. Currently empty: all production audio and visuals are procedural.",
-  "assets": {}
+  "assets": {
+    "C:/tools/soundfonts/GeneralUser-GS-v2.0.3.sf2": {
+      "name": "GeneralUser GS v2.0.3 (General MIDI SoundFont)", "author": "S. Christian Collins",
+      "source": "https://github.com/mrbumpy409/GeneralUser-GS (GeneralUser-GS.sf2, 32,319,396 bytes)",
+      "sha256": "9575028C7A1F589F5770FCCC8CFF2734566AF40CD26ED836944E9A5152688CFE",
+      "licence": "GeneralUser GS License v2.0 (documentation/LICENSE.txt): use without restriction for own music creation, private or commercial; contained samples allow full use in music production including profit",
+      "caveat": "The author states he cannot be 100% sure where every sample originated (none from commercial packages, as far as he knows)",
+      "classification": "APPROVED FOR LOCAL RENDITIONS - RELEASE USE NEEDS OWNER DECISION",
+      "used_in_production": false,
+      "checked": "2026-12-12, licence text read from the repository"
+    }
+  }
 }

@@ -137,9 +137,12 @@ def exp_decay(n: int, sr: int, t60: float) -> np.ndarray:
 
 
 def pan_stereo(mono: np.ndarray, pan: float) -> np.ndarray:
-    """Equal-power pan, pan in [-1, 1]."""
+    """Equal-power pan, pan in [-1, 1]. Pre-allocates output to avoid intermediate copies."""
     ang = (pan + 1) * np.pi / 4
-    return np.stack([mono * np.cos(ang), mono * np.sin(ang)], axis=1)
+    out = np.empty((len(mono), 2), dtype=mono.dtype)
+    np.multiply(mono, np.cos(ang), out=out[:, 0])
+    np.multiply(mono, np.sin(ang), out=out[:, 1])
+    return out
 
 
 def synthetic_ir(sr: int, seconds: float, rng: np.random.Generator, damping: float = 3000.0) -> np.ndarray:
@@ -156,8 +159,18 @@ def reverb(x: np.ndarray, sr: int, rng: np.random.Generator, seconds: float = 2.
     ir = synthetic_ir(sr, seconds, rng, damping)
     if x.ndim == 1:
         x = np.stack([x, x], axis=1)
-    wet_sig = np.stack([signal.fftconvolve(x[:, c], ir[:, c])[: len(x)] for c in range(2)], axis=1)
-    return x * (1 - wet) + wet_sig * wet
+    n = len(x)
+    out = np.empty((n, 2), dtype=x.dtype)
+    ir_cast = ir.astype(x.dtype, copy=False)
+    conv_fn = signal.oaconvolve if n > 4 * len(ir_cast) else signal.fftconvolve
+    for c in range(2):
+        conv = conv_fn(x[:, c], ir_cast[:, c])[:n]
+        if wet == 1.0:
+            out[:, c] = conv
+        else:
+            out[:, c] = x[:, c] * (1 - wet) + conv * wet
+        del conv
+    return out
 
 
 def equal_power_crossfade(a_tail: np.ndarray, b_head: np.ndarray) -> np.ndarray:
