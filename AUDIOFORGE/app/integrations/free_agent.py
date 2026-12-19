@@ -28,10 +28,13 @@ import argparse
 import base64
 import json
 import mimetypes
+import os
 import re
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from app.core.io import ROOT
@@ -150,7 +153,45 @@ def image_content(prompt: str, images: list) -> list:
     return parts
 
 
-def call(route: dict, prompt: str, max_tokens: int = 5000, timeout: float = 180, extra: dict | None = None,
+LOCK = Path.home() / ".free_agent.lock"  # shared by every session and checkout on this machine
+BUSY_WAITS = (5, 15, 30)
+
+
+@contextmanager
+def _one_call_at_a_time():
+    """OmniRoute answers 503 chat_admission_busy to overlapping calls. The OS drops the lock if a process dies."""
+    with open(LOCK, "a+b") as f:
+        if os.name != "nt":
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
+            return
+        import msvcrt
+        while True:
+            f.seek(0)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                time.sleep(0.5)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def call(route: dict, *args, **kwargs) -> dict:
+    """_call_once, one at a time, retrying only the gateway's "busy" 503."""
+    for wait in (*BUSY_WAITS, None):
+        with _one_call_at_a_time():
+            r = _call_once(route, *args, **kwargs)
+        if not r.get("busy") or wait is None:
+            return r
+        time.sleep(wait)
+
+
+def _call_once(route: dict, prompt: str, max_tokens: int = 5000, timeout: float = 180, extra: dict | None = None,
          images: list | None = None) -> dict:
     """One guarded request to one permitted route. Returns {ok, text, message, seconds, usage, ...}.
     Raises PaidRouteError (never swallowed) and SensitiveDataError; other failures return ok=False."""
@@ -188,6 +229,8 @@ def call(route: dict, prompt: str, max_tokens: int = 5000, timeout: float = 180,
         body_txt = e.read().decode(errors="replace")[:500]
         if e.code == 429:
             _mark(route["route"], FREE_TIER_EXHAUSTED, time.time() + _retry_after(body_txt))
+        elif e.code == 503 and "chat_admission_busy" in body_txt:
+            rec["busy"] = True  # our own overlap, not an outage: do not mark the route
         elif e.code >= 500 or e.code == 408:
             _mark(route["route"], UNAVAILABLE, time.time() + 300)
         rec.update(ok=False, seconds=round(time.time() - t, 1), status=e.code, error=body_txt[:300])

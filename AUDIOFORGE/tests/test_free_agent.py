@@ -1,5 +1,8 @@
 """The free-agent client must fail closed on anything not provably free. No network used."""
+import io
+import threading
 import time
+import urllib.error
 
 import pytest
 
@@ -113,3 +116,37 @@ def test_images_go_only_to_the_gemini_route_and_are_never_tried_elsewhere(monkey
     with pytest.raises(RuntimeError):
         fa.ask("what is this", images=[png])
     assert tried == ["gemini"]
+
+
+def test_busy_503_is_retried_and_never_marks_the_route(monkeypatch, tmp_path):
+    marks, sent = [], []
+
+    def busy(req, timeout):
+        sent.append(1)
+        raise urllib.error.HTTPError(req.full_url, 503, "busy", {}, io.BytesIO(b'{"error":{"code":"chat_admission_busy"}}'))
+
+    monkeypatch.setattr(fa.urllib.request, "urlopen", busy)
+    monkeypatch.setattr(fa, "LOCK", tmp_path / "lock")
+    monkeypatch.setattr(fa, "BUSY_WAITS", (0, 0))
+    monkeypatch.setattr(fa, "route_status", lambda r, *a: fa.VERIFIED_FREE)
+    monkeypatch.setattr(fa, "_mark", lambda *a: marks.append(a))
+    monkeypatch.setattr(fa, "_log", lambda rec: None)
+    assert fa.call(GEM, "hello")["ok"] is False
+    assert len(sent) == 3 and marks == []
+
+
+def test_only_one_call_holds_the_lock(monkeypatch, tmp_path):
+    monkeypatch.setattr(fa, "LOCK", tmp_path / "lock")
+    entered = threading.Event()
+
+    def second():
+        with fa._one_call_at_a_time():
+            entered.set()
+
+    with fa._one_call_at_a_time():
+        th = threading.Thread(target=second)
+        th.start()
+        assert not entered.wait(1)
+    assert entered.wait(3)
+    th.join()
+
