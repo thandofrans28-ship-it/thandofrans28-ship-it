@@ -25,7 +25,9 @@ The generator never depends on this module.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import mimetypes
 import re
 import time
 import urllib.error
@@ -134,7 +136,22 @@ def _retry_after(err_body: str) -> float:
         return DEFAULT_EXHAUSTED_S
 
 
-def call(route: dict, prompt: str, max_tokens: int = 5000, timeout: float = 180, extra: dict | None = None) -> dict:
+def image_content(prompt: str, images: list) -> list:
+    """OpenAI-style content: the prompt, then each local image as a data URI. The data guard reads text only,
+    so the caller must have looked at every image before sending it."""
+    parts = [{"type": "text", "text": prompt}]
+    for path in images:
+        mime = mimetypes.guess_type(str(path))[0] or ""
+        if not mime.startswith("image/"):
+            raise SystemExit(f"--image: not an image file: {path}")
+        with open(path, "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}})
+    return parts
+
+
+def call(route: dict, prompt: str, max_tokens: int = 5000, timeout: float = 180, extra: dict | None = None,
+         images: list | None = None) -> dict:
     """One guarded request to one permitted route. Returns {ok, text, message, seconds, usage, ...}.
     Raises PaidRouteError (never swallowed) and SensitiveDataError; other failures return ok=False."""
     check_sensitive(prompt)
@@ -143,7 +160,8 @@ def call(route: dict, prompt: str, max_tokens: int = 5000, timeout: float = 180,
     body = {"model": route["route"], "max_tokens": max_tokens, "temperature": 0.2,
             # nemotron otherwise spends the whole budget on hidden reasoning and returns no text
             "reasoning": {"enabled": False},
-            "messages": [{"role": "user", "content": prompt}], **(extra or {})}
+            "messages": [{"role": "user", "content": image_content(prompt, images) if images else prompt}],
+            **(extra or {})}
     req = urllib.request.Request(GATEWAY, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
     t = time.time()
@@ -180,14 +198,16 @@ def call(route: dict, prompt: str, max_tokens: int = 5000, timeout: float = 180,
     return {**rec, "text": "", "message": {}}
 
 
-def ask(prompt: str, max_tokens: int = 5000, timeout: float = 180) -> dict:  # Gemini thinks with ~90 % of output
+def ask(prompt: str, max_tokens: int = 5000, timeout: float = 180, images: list | None = None) -> dict:  # Gemini thinks with ~90 % of output
     check_sensitive(prompt)
     routes = permitted_routes()
+    if images:  # only Gemini is tested to read images; a text-only model could invent what it "sees"
+        routes = [r for r in routes if r.get("provider") == "gemini"]
     if not routes:
         raise RuntimeError("no permitted (VERIFIED_FREE, not exhausted) route in config/free-model-registry.json")
     errors = []
     for route in routes:  # bounded: one attempt per permitted route, no retries, never a paid route
-        r = call(route, prompt, max_tokens, timeout)
+        r = call(route, prompt, max_tokens, timeout, images=images)
         if r["ok"] and r["text"].strip():
             return {"text": r["text"], "route": route["route"], "seconds": r["seconds"],
                     "usage": r.get("usage"), "cost_kind": r.get("cost_kind")}
@@ -206,10 +226,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="free_agent")
     ap.add_argument("prompt", nargs="?")
     ap.add_argument("--file")
+    ap.add_argument("--image", action="append", help="local image to send (repeatable); check it yourself first")
     ap.add_argument("--max-tokens", type=int, default=5000)
     a = ap.parse_args(argv)
     prompt = build_prompt(a.prompt, open(a.file, encoding="utf-8").read() if a.file else None)
-    r = ask(prompt, a.max_tokens)
+    r = ask(prompt, a.max_tokens, images=a.image)
     print(f"[{r['route']} · {r['seconds']} s · {r['cost_kind']} · {r['usage']}]\n{r['text']}")
 
 

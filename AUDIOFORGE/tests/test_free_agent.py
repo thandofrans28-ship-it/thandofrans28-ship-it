@@ -100,3 +100,16 @@ def test_build_prompt_keeps_question_with_file():
     assert fa.build_prompt("q", None) == "q"
     with pytest.raises(SystemExit):
         fa.build_prompt(None, None)
+
+
+def test_images_go_only_to_the_gemini_route_and_are_never_tried_elsewhere(monkeypatch, tmp_path):
+    png = tmp_path / "a.png"
+    png.write_bytes(b"\x89PNG")
+    part = fa.image_content("what is this", [png])[1]
+    assert part["image_url"]["url"].startswith("data:image/png;base64,")
+    tried = []
+    monkeypatch.setattr(fa, "permitted_routes", lambda: [OR, GEM])
+    monkeypatch.setattr(fa, "call", lambda route, *a, **k: tried.append(route["provider"]) or {"ok": False, "text": ""})
+    with pytest.raises(RuntimeError):
+        fa.ask("what is this", images=[png])
+    assert tried == ["gemini"]
