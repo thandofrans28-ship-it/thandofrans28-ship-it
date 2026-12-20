@@ -1,0 +1,6 @@
+{"_note": "Music brightness A/B for listening. Same brief as accept-music-cinematic (seed 101, 75 s, 3 candidates); only music.air_db differs (4 kHz high shelf on the mix). Timbre is taste: no variant is promoted without Thando's listening verdict. Run: python scripts/run_experiment.py benchmarks/experiments/music-air.json",
+ "briefs": [
+  {"id": "exp-music-air0", "engine": "music", "style": "cinematic", "duration": 75, "seed": 101, "variations": 3, "video": false, "settings_override": {"music.air_db": 0.0}},
+  {"id": "exp-music-air3", "engine": "music", "style": "cinematic", "duration": 75, "seed": 101, "variations": 3, "video": false, "settings_override": {"music.air_db": 3.0}},
+  {"id": "exp-music-air6", "engine": "music", "style": "cinematic", "duration": 75, "seed": 101, "variations": 3, "video": false, "settings_override": {"music.air_db": 6.0}}
+ ]}

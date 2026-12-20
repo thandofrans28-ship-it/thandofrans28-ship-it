@@ -6,7 +6,6 @@ import shutil
 import threading
 import time
 import urllib.request
-from pathlib import Path
 
 import mido
 import numpy as np
@@ -155,7 +154,7 @@ def test_every_style_renders(style):
     c = theory.compose(style, 3, 20)
     r = synth.render(c, 22050, 3, 0.2)
     assert np.isfinite(r["mix"]).all() and np.abs(r["mix"]).max() > 0.01
-    assert set(r["stems"]) <= {"pad", "melody", "bass", "drums", "arp"}
+    assert set(r["stems"]) <= {"pad", "melody", "bass", "drums", "arp", "fx"}  # fx: builds-and-drops riser
 
 
 def test_melody_strong_beats_use_chord_tones():
@@ -257,6 +256,14 @@ def test_pipeline_is_reproducible(tmp_path):
                  "video": False, "mp3": False}, out_root=tmp_path / "b")
     w = a["files"]["master_wav"]
     assert a["output_sha256"][w] == b["output_sha256"][w]
+    # a saved release re-renders from its own manifest (plan + seed + recorded settings) to the same samples
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import reproduce
+    assert a["settings_used"]["pipeline"]["max_retries"] >= 0
+    r = reproduce.reproduce(tmp_path / "a" / "releases" / "rep")
+    assert r["settings_recorded"] and r["identical"] and r["max_abs_diff"] == 0.0
 
 
 def test_failed_candidate_does_not_kill_the_job(tmp_path, monkeypatch):
@@ -264,11 +271,11 @@ def test_failed_candidate_does_not_kill_the_job(tmp_path, monkeypatch):
     calls = {"n": 0}
     real = pipeline._render_candidate
 
-    def flaky(p, seed, path, settings):
+    def flaky(p, seed, path, settings, **kw):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("synthetic failure")
-        return real(p, seed, path, settings)
+        return real(p, seed, path, settings, **kw)
 
     monkeypatch.setattr(pipeline, "_render_candidate", flaky)
     m = produce({"engine": "noise", "preset": "brown", "duration": 6, "seed": 1, "variations": 2,
@@ -323,8 +330,11 @@ def test_png_writer(tmp_path):
 
 
 # ---------- dashboard ----------
-def test_dashboard_endpoints_and_stop():
+def test_dashboard_endpoints_and_stop(tmp_path, monkeypatch):
     from app.dashboard import server
+    # own pid/port files: never overwrite those of a dashboard the user is running
+    monkeypatch.setattr(server, "PIDFILE", tmp_path / "dashboard.pid")
+    monkeypatch.setattr(server, "PORTFILE", tmp_path / "dashboard.port")
     port = 8799
     t = threading.Thread(target=server.serve, args=(port,), daemon=True)
     t.start()
@@ -334,16 +344,47 @@ def test_dashboard_endpoints_and_stop():
             break
         except OSError:
             time.sleep(0.1)
-    get = lambda u: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{u}", timeout=5).read())
+    get = lambda u: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{u}", timeout=60).read())  # /api/status runs ffmpeg -version: slow on a loaded laptop
     assert "ambient" in get("/api/options")["engines"]
     assert get("/api/status")["cost"]["additional_spend"] == "R0"
     assert b"AUDIOFORGE" in urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read()
-    bad = urllib.request.Request(f"http://127.0.0.1:{port}/api/jobs", data=b'{"engine":"nope"}', method="POST")
+    from app.core import library  # cancelled renders are counted, never listed
+    lib, every = get("/api/library"), library.scan(include_cancelled=True)
+    assert all(e.get("status") != "CANCELLED" for e in lib["releases"])
+    assert lib["cancelled_hidden"] == sum(e.get("status") == "CANCELLED" for e in every)
+    assert len(lib["releases"]) + lib["cancelled_hidden"] == len(every)
+    js ={"Content-Type": "application/json"}
+    post = lambda u, body, h: urllib.request.Request(f"http://127.0.0.1:{port}{u}", data=body, headers=h, method="POST")
     with pytest.raises(urllib.error.HTTPError) as e:
-        urllib.request.urlopen(bad, timeout=5)
+        urllib.request.urlopen(post("/api/jobs", b'{"engine":"nope"}', js), timeout=5)
     assert e.value.code == 400
+    # cross-site requests are refused: wrong content type, foreign Origin, DNS-rebinding Host
+    for h in ({"Content-Type": "text/plain"}, {**js, "Origin": "http://evil.example"}, {**js, "Host": "evil.example"}):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient"}', h), timeout=5)
+        assert e.value.code == 403
+    with pytest.raises(urllib.error.HTTPError) as e:  # an oversized body is refused before it is read
+        urllib.request.urlopen(post("/api/jobs", b"{" + b" " * (server.MAX_BODY + 1) + b"}", js), timeout=10)
+    assert e.value.code == 413
+    with pytest.raises(urllib.error.HTTPError) as e:  # a job id cannot become a path outside releases/
+        urllib.request.urlopen(post("/api/jobs", b'{"engine":"ambient","id":"../../x"}', js), timeout=5)
+    assert e.value.code == 400
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(post("/api/releases/..%2Fconfig/approve", b"{}", js), timeout=5)
+    assert e.value.code == 404
     with pytest.raises(urllib.error.HTTPError):  # path traversal refused
         urllib.request.urlopen(f"http://127.0.0.1:{port}/files/..%2Fconfig%2Fstable.json", timeout=5)
+    # shared job registry: a job registered by another process shows up and can be cancelled
+    from app.core import jobs
+    reg = jobs.start("longform", {"mode": "sleep"}, title="from the CLI")
+    sysv = get("/api/system")
+    assert sysv["resources"]["disk_free_gb"] > 0
+    assert [x["state"] for x in sysv["jobs"] if x["id"] == reg["id"]] == ["running"]
+    ok = json.loads(urllib.request.urlopen(post(f"/api/system/jobs/{reg['id']}/cancel", b"{}", js), timeout=5).read())
+    assert ok["cancel_requested"] and jobs.CancelFlag(reg).is_set()
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(post("/api/system/jobs/..%2F..%2Fx/cancel", b"{}", js), timeout=5)
+    assert e.value.code == 404
     assert server.stop()["stopped"]
     t.join(timeout=5)
     assert not t.is_alive()

@@ -1,5 +1,19 @@
 # Test results
 
+## 2026-12-06 21:26, Thando's laptop (Windows 11, i5-1135G7, 7.7 GB RAM)
+
+`python -m pytest`: **231 passed, 0 failed** (was 202 earlier the same day). `pytest.ini` sets `-q`, and the
+run adds `-q`, so the log has no summary line; the count is the number of dots in `logs/pytest-full.log`.
+
+- The first run of this suite had 1 failure: `test_failed_candidate_does_not_kill_the_job`. Its mock of
+  `pipeline._render_candidate` did not accept the new `should_stop` argument. The mock was fixed, not the
+  product code. The second run passed.
+- New tests: `tests/test_genres.py` (11), `tests/test_dashboard_media.py` (jobs, Range streaming, genre and
+  experiment endpoints, cancel inside a music render), `tests/test_library_knowledge.py`, and two cancel
+  tests in `tests/test_longform.py`.
+- Live and browser acceptance results: `reports/playback-acceptance-2026-12-06.md` and
+  `AUDIOFORGE_SYSTEM_STATUS.md` section 0. Older results below are from the Linux cloud container.
+
 Date: 2026-12-04 · Machine: Linux cloud container (4 cores, 15 GiB RAM, no GPU). **Not** the Windows laptop.
 
 ## Automated tests

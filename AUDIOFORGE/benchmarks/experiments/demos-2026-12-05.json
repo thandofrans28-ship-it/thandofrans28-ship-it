@@ -1,0 +1,12 @@
+{"_note": "Demonstration collection for listening (2026-12-05). Music uses the v2 challenger timbre via settings_override; stable-3 stays v1. Run: python scripts/run_experiment.py benchmarks/experiments/demos-2026-12-05.json",
+ "briefs": [
+  {"id": "demo-1-ambient-instrumental", "engine": "music", "style": "ambient", "duration": 150, "seed": 501, "variations": 2, "video": false,
+   "title": null, "settings_override": {"music.timbre": "v2"}},
+  {"id": "demo-2-cinematic", "engine": "music", "style": "cinematic", "duration": 120, "seed": 502, "variations": 2, "video": false,
+   "settings_override": {"music.timbre": "v2"}},
+  {"id": "demo-3-electronic", "engine": "music", "style": "electronic", "duration": 120, "seed": 503, "variations": 2, "video": false,
+   "settings_override": {"music.timbre": "v2"}},
+  {"id": "demo-4-game-loop", "engine": "music", "style": "game", "duration": 45, "seed": 504, "variations": 2, "video": false,
+   "loop": true, "mastering_profile": "game_loop", "settings_override": {"music.timbre": "v2"}},
+  {"id": "demo-5-underwater", "engine": "ambient", "preset": "deep_underwater", "duration": 180, "seed": 505, "variations": 2, "video": false}
+ ]}

@@ -6,7 +6,9 @@ AMBIENT_PRESETS = {
                    {"type": "drone", "gain_db": -26, "movement": 0.2, "brightness": 0.3}],
     "ocean_shore": [{"type": "ocean", "gain_db": -3, "movement": 0.5, "brightness": 0.5},
                     {"type": "wind", "gain_db": -20, "movement": 0.4, "brightness": 0.4}],
-    "deep_underwater": [{"type": "underwater", "gain_db": -6, "density": 0.4},
+    # low_cut_hz: removes inaudible sub-20 Hz brown-noise energy (12 % -> 1.6 % of power at seed 102000,
+    # LUFS/true peak/gates unchanged). Evidence: reports/experiments/underwater-ab.json, 2026-12-04.
+    "deep_underwater": [{"type": "underwater", "gain_db": -6, "density": 0.4, "low_cut_hz": 25},
                         {"type": "whale", "gain_db": -12, "density": 0.6},
                         {"type": "drone", "gain_db": -22, "brightness": 0.15, "movement": 0.1}],
     "forest_morning": [{"type": "forest", "gain_db": -6, "density": 0.5, "intensity": 0.4},

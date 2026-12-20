@@ -38,3 +38,27 @@ jobs:
           python ./life --version
           python ./life brief
           python ./life exams
+
+  # AUDIOFORGE has its own pinned dependencies and suite; the job above never ran it.
+  audioforge:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AUDIOFORGE
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install FFmpeg (MP3, video and audit tests)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install pinned dependencies
+        run: python -m pip install --quiet -r requirements.txt -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q
