@@ -41,7 +41,7 @@ def test_voice_studio_api_list_and_synthesize():
                 "Content-Type": "application/json",
             },
         )
-        with urllib.request.urlopen(preq, timeout=15) as presp:
+        with urllib.request.urlopen(preq, timeout=35) as presp:  # the server allows Windows 30 s
             assert presp.status == 201
             out = json.loads(presp.read().decode("utf-8"))
             assert out["bytes"] > 1000
