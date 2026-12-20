@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AUDIOFORGE</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --muted:#9aa3b2; --ok:#4cc38a; --bad:#e5636b; --acc:#7aa2ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; }
+  header h1 { font-size:18px; margin:0; letter-spacing:.04em; }
+  header span { color:var(--muted); }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 20px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:16px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 10px; }
+  label { display:block; margin:8px 0 3px; color:var(--muted); font-size:12px; }
+  input, select, textarea { width:100%; padding:7px 8px; background:#0f1218; color:var(--text); border:1px solid var(--line); border-radius:5px; }
+  button { padding:8px 12px; border-radius:5px; border:1px solid var(--line); background:#222836; color:var(--text); cursor:pointer; }
+  button.primary { background:var(--acc); color:#0b0d12; border-color:var(--acc); font-weight:600; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .card { border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:10px; }
+  .card h3 { margin:0 0 4px; font-size:15px; }
+  .meta { color:var(--muted); font-size:12px; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; border:1px solid var(--line); }
+  .ok { color:var(--ok); border-color:var(--ok); } .bad { color:var(--bad); border-color:var(--bad); }
+  audio { width:100%; margin-top:6px; } img { max-width:100%; border-radius:4px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; } td, th { padding:3px 6px; border-bottom:1px solid var(--line); text-align:left; }
+  pre { white-space:pre-wrap; font-size:11px; color:var(--muted); max-height:160px; overflow:auto; }
+  .grid2 { display:grid; grid-template-columns: 160px 1fr; gap:10px; }
+</style>
+</head>
+<body>
+<header><h1>AUDIOFORGE</h1><span>local procedural audio production · 127.0.0.1 only · nothing is published from here</span></header>
+<main>
+  <div>
+    <section>
+      <h2>New production</h2>
+      <form id="f">
+        <label for="engine">Engine</label>
+        <select id="engine"></select>
+        <div id="presetBox"><label for="preset">Preset / style</label><select id="preset"></select></div>
+        <label for="title">Title (optional)</label><input id="title" placeholder="auto-generated if blank">
+        <label for="brief">Creative brief (notes, stored with the release)</label><textarea id="brief" rows="2"></textarea>
+        <div class="row">
+          <div><label for="duration">Duration (s)</label><input id="duration" type="number" min="1" max="7200" value="60"></div>
+          <div><label for="variations">Variations</label><input id="variations" type="number" min="1" max="8" value="3"></div>
+          <div><label for="seed">Seed</label><input id="seed" type="number" value="1"></div>
+        </div>
+        <label><input id="loop" type="checkbox" style="width:auto"> Seamless loop</label>
+        <label><input id="video" type="checkbox" style="width:auto" checked> Render video</label>
+        <label for="layers">Custom layers JSON (optional, overrides preset)</label>
+        <textarea id="layers" rows="3" placeholder='[{"type":"rain","gain_db":-6,"density":0.6},{"type":"drone","gain_db":-20}]'></textarea>
+        <p><button class="primary" type="submit">Generate</button> <span id="msg" class="meta" role="status"></span></p>
+      </form>
+    </section>
+    <section><h2>Jobs</h2><div id="jobs" class="meta">none yet</div></section>
+    <section><h2>Improvement</h2>
+      <p class="meta">Runs one bounded experiment from config/improvement-policy.json against the benchmark briefs.</p>
+      <button id="imp">Run 1 improvement cycle</button></section>
+    <section><h2>System</h2><div id="status" class="meta">loading…</div></section>
+  </div>
+  <div>
+    <section><h2>Releases (awaiting your approval)</h2><div id="rel" class="meta">loading…</div></section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let OPT = null;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function j(url, opts) { const r = await fetch(url, opts); const b = await r.json(); if (!r.ok) throw new Error(b.error || r.status); return b; }
+function fillPresets() {
+  const e = $("engine").value, s = $("preset"); s.innerHTML = "";
+  const list = e === "music" ? OPT.styles : e === "game" ? [] : OPT.presets[e];
+  $("presetBox").style.display = list.length ? "" : "none";
+  list.forEach((p) => s.add(new Option(p, p)));
+}
+async function init() {
+  OPT = await j("/api/options");
+  OPT.engines.forEach((e) => $("engine").add(new Option(e, e)));
+  $("engine").value = "ambient"; fillPresets();
+  $("engine").onchange = fillPresets;
+  refresh(); setInterval(refresh, 2500); status();
+}
+$("f").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const e = $("engine").value;
+  const b = { engine: e, duration: +$("duration").value, variations: +$("variations").value, seed: +$("seed").value,
+              loop: $("loop").checked, video: $("video").checked, notes: $("brief").value };
+  if ($("title").value) b.title = $("title").value;
+  if (e === "music") b.style = $("preset").value; else if (e !== "game") b.preset = $("preset").value;
+  if ($("layers").value.trim()) { try { b.layers = JSON.parse($("layers").value); } catch { $("msg").textContent = "layers JSON is invalid"; return; } }
+  try { const r = await j("/api/jobs", { method: "POST", body: JSON.stringify(b) }); $("msg").textContent = `queued job ${r.id}`; refresh(); }
+  catch (err) { $("msg").textContent = err.message; }
+};
+$("imp").onclick = async () => { try { await j("/api/improve", { method: "POST", body: '{"cycles":1}' }); refresh(); } catch (e) { alert(e.message); } };
+async function review(job, ok) {
+  const reason = prompt(ok ? "Approval note (optional)" : "Reason for rejection");
+  if (reason === null) return;
+  try { await j(`/api/releases/${encodeURIComponent(job)}/${ok ? "approve" : "reject"}`, { method: "POST", body: JSON.stringify({ reason }) }); refresh(); }
+  catch (e) { alert(e.message); }
+}
+function fileUrl(job, f) { return `/files/releases/${encodeURIComponent(job)}/${f.split("/").map(encodeURIComponent).join("/")}`; }
+async function refresh() {
+  const jobs = await j("/api/jobs");
+  $("jobs").innerHTML = jobs.length ? jobs.map((x) => `<div class="card"><b>#${x.id}</b> ${esc(x.kind)} · <span class="pill ${x.state==="done"?"ok":x.state==="failed"?"bad":""}">${esc(x.state)}</span>
+    <pre>${esc((x.progress || []).slice(-4).join("\n"))}${x.error ? "\n" + esc(x.error) : ""}${x.result ? "\n" + esc(JSON.stringify(x.result)) : ""}</pre></div>`).join("") : "none yet";
+  const rel = await j("/api/releases");
+  $("rel").innerHTML = rel.length ? rel.map((r) => {
+    const f = r.files || {};
+    const cls = r.status.includes("REJECT") || r.status === "BLOCKED" || r.status === "FAILED_QA" ? "bad" : "ok";
+    const audio = f.mp3 || f.master_wav;
+    const cands = (r.candidates || []).map((c) => `<tr><td>${c.seed}</td><td>${c.score}</td><td>${c.passed ? "pass" : "fail"}</td><td>${esc((c.failures || []).join("; "))}</td></tr>`).join("");
+    const sfx = (r.assets || []).map((a) => a.file ? `<div class="meta">${esc(a.asset)} · ${a.duration_s}s<audio controls preload="none" src="${fileUrl(r.job, a.file)}"></audio></div>` : `<div class="bad">${esc(a.asset)} failed QA</div>`).join("");
+    return `<div class="card"><div class="grid2"><div>${f.artwork ? `<img alt="artwork for ${esc(r.title)}" src="${fileUrl(r.job, f.artwork)}">` : ""}</div><div>
+      <h3>${esc(r.title)}</h3><div class="meta">${esc(r.engine)} · ${esc(r.job)} · <span class="pill ${cls}">${esc(r.status)}</span> · rights ${r.rights === false ? "FAILED" : "ok"}</div>
+      ${r.qa ? `<div class="meta">${r.qa.integrated_lufs} LUFS · ${r.qa.true_peak_dbtp} dBTP · ${r.qa.duration_s}s · LRA ${r.qa.loudness_range_lu} LU · clicks ${r.qa.click_events}</div>` : ""}
+      ${audio ? `<audio controls preload="none" src="${fileUrl(r.job, audio)}"></audio>` : ""}${sfx}
+      <div class="meta">${Object.entries(f).filter(([k]) => k !== "stems").map(([k, v]) => `<a href="${fileUrl(r.job, v)}" style="color:var(--acc)">${esc(k)}</a>`).join(" · ")}</div>
+      ${cands ? `<details><summary class="meta">compare ${r.candidates.length} candidates</summary><table><tr><th>seed</th><th>score</th><th>QA</th><th>issues</th></tr>${cands}</table></details>` : ""}
+      ${r.release_ready ? `<p><button onclick="review('${esc(r.job)}', true)">Approve</button> <button onclick="review('${esc(r.job)}', false)">Reject</button></p>` : ""}
+    </div></div></div>`;
+  }).join("") : "no releases yet";
+}
+async function status() {
+  const s = await j("/api/status");
+  $("status").innerHTML = `<div>Additional spend: <b>${esc(s.cost.additional_spend)}</b> · paid API calls: ${s.cost.paid_apis_called}</div>
+    <table>${Object.entries(s.cost.components).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>
+    <div>Disk free: ${s.health.disk_free_gb} GB · releases: ${s.health.releases} · OmniRoute port open: ${s.omniroute.local_port_20128_open}</div>`;
+}
+init();
+</script>
+</body>
+</html>

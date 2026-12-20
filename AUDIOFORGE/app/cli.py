@@ -1,0 +1,167 @@
+"""AUDIOFORGE command line. Every core feature is reachable here without the dashboard.
+
+    python -m app.cli produce --engine ambient --preset ocean_shore --duration 120 --seed 7
+    python -m app.cli produce --brief benchmarks/briefs/ambient-rain.json
+    python -m app.cli qa path/to/file.wav --profile ambient
+    python -m app.cli demo                  # the five acceptance outputs
+    python -m app.cli improve --cycles 2    # bounded improvement mode
+    python -m app.cli status                # zero-cost and system-health report
+    python -m app.cli dashboard / stop
+    python -m app.cli approve JOB | reject JOB --reason "..."
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from app.core.io import ROOT
+
+
+def _print(obj):
+    print(json.dumps(obj, indent=2, default=str))
+
+
+def cmd_produce(a):
+    from app.core.pipeline import produce
+    if a.brief:
+        brief = json.loads(Path(a.brief).read_text())
+    else:
+        brief = {"engine": a.engine, "duration": a.duration, "seed": a.seed, "variations": a.variations,
+                 "loop": a.loop, "video": not a.no_video}
+        if a.preset:
+            brief["preset"] = a.preset
+        if a.style:
+            brief["style"] = a.style
+        if a.title:
+            brief["title"] = a.title
+    m = produce(brief, progress=(lambda s: print("  ..", s, file=sys.stderr)))
+    out = {k: m.get(k) for k in ("job", "title", "status", "release_ready", "files", "elapsed_s")}
+    if "quality_gate" in m:
+        out["quality_gate"] = m["quality_gate"]
+        out["loudness_lufs"] = m["qa"]["integrated_lufs"]
+        out["true_peak_dbtp"] = m["qa"]["true_peak_dbtp"]
+    if "assets" in m:
+        out["assets"] = [{k: x.get(k) for k in ("asset", "file", "passed")} for x in m["assets"]]
+    out["release_dir"] = str(ROOT / "releases" / m["job"])
+    _print(out)
+    return 0 if m["release_ready"] else 2
+
+
+def cmd_qa(a):
+    from app.audio.analysis import analyse
+    from app.mastering.master import quality_gate
+    r = analyse(Path(a.file), loop=a.loop, ignore_head_s=a.ignore_head, ignore_tail_s=a.ignore_tail)
+    _print({"report": r, "gate": quality_gate(r, a.profile, a.transients)})
+
+
+def cmd_demo(a):
+    from app.core.pipeline import produce
+    briefs = json.loads((ROOT / "benchmarks" / "acceptance.json").read_text())["briefs"]
+    results = []
+    for b in briefs:
+        print(f"== {b['id']}", file=sys.stderr)
+        m = produce(b, progress=(lambda s: print("  ..", s, file=sys.stderr)))
+        results.append({"id": b["id"], "status": m["status"], "release_ready": m["release_ready"],
+                        "dir": f"releases/{m['job']}"})
+    _print(results)
+    return 0 if all(r["release_ready"] for r in results) else 2
+
+
+def cmd_improve(a):
+    from app.core.improve import run_cycles
+    _print(run_cycles(a.cycles, a.budget_s))
+
+
+def cmd_status(a):
+    from app.integrations.status import report
+    _print(report())
+
+
+def cmd_list(a):
+    rows = []
+    for m in sorted((ROOT / "releases").glob("*/manifest.json")):
+        d = json.loads(m.read_text())
+        rows.append({"job": d["job"], "title": d.get("title"), "engine": d["engine"], "status": d["status"],
+                     "approved": d.get("approved_by_human", False)})
+    _print(rows)
+
+
+def _set_approval(job: str, approved: bool, reason: str | None):
+    from datetime import datetime, timezone
+    p = ROOT / "releases" / job / "manifest.json"
+    d = json.loads(p.read_text())
+    if approved and not d["release_ready"]:
+        raise SystemExit(f"{job} is not release-ready (QA or rights failed); it cannot be approved")
+    d["approved_by_human"] = approved
+    d["status"] = "APPROVED_BY_HUMAN" if approved else "REJECTED_BY_HUMAN"
+    d.setdefault("review_log", []).append({"approved": approved, "reason": reason,
+                                           "utc": datetime.now(timezone.utc).isoformat()})
+    p.write_text(json.dumps(d, indent=2, default=str))
+    return {"job": job, "status": d["status"]}
+
+
+def cmd_approve(a):
+    _print(_set_approval(a.job, True, a.reason))
+
+
+def cmd_reject(a):
+    _print(_set_approval(a.job, False, a.reason))
+
+
+def cmd_dashboard(a):
+    from app.dashboard.server import serve
+    serve(a.port)
+
+
+def cmd_stop(a):
+    from app.dashboard.server import stop
+    _print(stop())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="audioforge")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("produce", help="run the full pipeline for one brief")
+    p.add_argument("--brief")
+    p.add_argument("--engine", choices=["music", "ambient", "sleep", "noise", "game"], default="ambient")
+    p.add_argument("--preset")
+    p.add_argument("--style")
+    p.add_argument("--title")
+    p.add_argument("--duration", type=float, default=60)
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--variations", type=int, default=3)
+    p.add_argument("--loop", action="store_true")
+    p.add_argument("--no-video", action="store_true")
+    p.set_defaults(fn=cmd_produce)
+    p = sub.add_parser("qa", help="analyse any WAV against a mastering profile")
+    p.add_argument("file")
+    p.add_argument("--profile", default="ambient")
+    p.add_argument("--loop", action="store_true")
+    p.add_argument("--transients", action="store_true", help="clicks are intentional (fire, rain)")
+    p.add_argument("--ignore-head", type=float, default=0.0)
+    p.add_argument("--ignore-tail", type=float, default=0.0)
+    p.set_defaults(fn=cmd_qa)
+    sub.add_parser("demo", help="produce the five acceptance outputs").set_defaults(fn=cmd_demo)
+    p = sub.add_parser("improve", help="bounded improvement cycle")
+    p.add_argument("--cycles", type=int, default=1)
+    p.add_argument("--budget-s", type=float, default=900)
+    p.set_defaults(fn=cmd_improve)
+    sub.add_parser("status", help="zero-cost and health report").set_defaults(fn=cmd_status)
+    sub.add_parser("list", help="list release packages").set_defaults(fn=cmd_list)
+    for name, fn in (("approve", cmd_approve), ("reject", cmd_reject)):
+        p = sub.add_parser(name)
+        p.add_argument("job")
+        p.add_argument("--reason")
+        p.set_defaults(fn=fn)
+    p = sub.add_parser("dashboard", help="start the local dashboard (127.0.0.1)")
+    p.add_argument("--port", type=int, default=8765)
+    p.set_defaults(fn=cmd_dashboard)
+    sub.add_parser("stop", help="stop the dashboard and any job it runs").set_defaults(fn=cmd_stop)
+    a = ap.parse_args(argv)
+    return a.fn(a) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

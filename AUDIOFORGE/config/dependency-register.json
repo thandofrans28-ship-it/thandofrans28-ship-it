@@ -1,0 +1,36 @@
+{
+  "_note": "Every dependency with its licence and classification. 'evidence' = where the licence was checked. Research notes: vault/AI Music Production Generator/01 - Research/. Checked 2026-12-04.",
+  "runtime": {
+    "numpy": {"version": "2.5.5", "licence": "BSD-3-Clause", "classification": "APPROVED", "used_in_production": true,
+              "evidence": "Licence shipped in the installed wheel (numpy-*.dist-info/LICENSE.txt); agent page check was UNVERIFIED"},
+    "scipy": {"version": "1.18.1", "licence": "BSD-3-Clause", "classification": "APPROVED", "used_in_production": true,
+              "evidence": "Audio Engineering.md (Agent C) + wheel licence file"},
+    "soundfile": {"version": "0.14.0", "licence": "BSD-3-Clause", "classification": "APPROVED", "used_in_production": true,
+                  "evidence": "Audio Engineering.md (Agent C)"},
+    "libsndfile": {"version": "1.2.2", "licence": "LGPL-2.1", "classification": "APPROVED WITH CONDITIONS", "used_in_production": true,
+                   "conditions": "dynamically linked via soundfile wheel; keep licence notice if redistributing the app",
+                   "evidence": "Audio Engineering.md (Agent C)"},
+    "mido": {"version": "1.3.3", "licence": "MIT", "classification": "APPROVED", "used_in_production": true,
+             "evidence": "Music Generation Models.md (Agent A)"},
+    "ffmpeg": {"version": "6.1.1 (Ubuntu build in dev container)", "licence": "LGPL-2.1+ / GPL-2+ depending on build", "classification": "APPROVED WITH CONDITIONS", "used_in_production": true,
+               "conditions": "used as an external program, not linked or redistributed; libx264 makes the build GPL. Optional: pipeline runs without it (no MP3/video)",
+               "evidence": "Audio Engineering.md (Agent C); ffmpeg.org legal page UNVERIFIED (unreachable)"}
+  },
+  "dev": {
+    "pytest": {"version": "9.2.0", "licence": "MIT", "classification": "APPROVED", "used_in_production": false}
+  },
+  "evaluated_not_installed": {
+    "ACE-Step": {"code": "Apache-2.0", "weights": "UNVERIFIED", "classification": "UNVERIFIED", "reason": "weight licence and CPU feasibility unverified; Hugging Face unreachable from this session"},
+    "MusicGen/AudioCraft": {"code": "MIT", "weights": "CC-BY-NC 4.0", "classification": "NON-COMMERCIAL", "reason": "weights non-commercial; needs 16 GB GPU for medium"},
+    "Stable Audio Open": {"code": "MIT", "weights": "UNVERIFIED (gated)", "classification": "UNVERIFIED"},
+    "YuE": {"code": "Apache-2.0", "weights": "CC-BY-NC 4.0 (README)", "classification": "NON-COMMERCIAL", "reason": "also 24 GB VRAM"},
+    "pyloudnorm": {"licence": "MIT", "classification": "APPROVED", "reason": "not needed: BS.1770 implemented in-house and checked against EBU Tech 3341 reference"},
+    "librosa": {"licence": "ISC", "classification": "APPROVED", "reason": "not needed yet; avoids a heavy dependency on 8 GB RAM"},
+    "pedalboard": {"licence": "GPL-3.0", "classification": "APPROVED WITH CONDITIONS", "reason": "copyleft; not needed"},
+    "algonoise": {"licence": "none found (all rights reserved)", "classification": "PROHIBITED", "reason": "no licence: do not copy code"},
+    "ambient-forge": {"licence": "MIT (README only; LICENSE file not found)", "classification": "UNVERIFIED", "reason": "studied for techniques only; no code copied"},
+    "noisebox": {"licence": "MIT (README only; LICENSE file not found)", "classification": "UNVERIFIED", "reason": "studied for techniques only; no code copied"},
+    "Freesound API": {"classification": "NON-COMMERCIAL", "reason": "per brief: free only for non-commercial use unless licensed; terms page unreachable this session (UNVERIFIED). Not integrated."},
+    "OmniRoute": {"licence": "MIT", "classification": "APPROVED WITH CONDITIONS", "conditions": "research/review only; no paid keys connected; never in the audio path", "reason": "README documents fallback across Subscription/API Key/Cheap/Free tiers; no free-only mode documented"}
+  }
+}

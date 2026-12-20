@@ -1,0 +1,14 @@
+{
+  "_note": "Human-owned policy. The improvement loop reads this file but never writes it. It may only change the 'tunable' keys of config/stable.json, one at a time. Mastering profiles, quality gates, rights rules, release approval and this policy are out of its reach.",
+  "max_cycles_hard_cap": 10,
+  "default_budget_s": 900,
+  "min_score_gain": 0.5,
+  "max_heldout_score_drop": 0.5,
+  "tunable": {
+    "ambient.thunder_min_attack_s": [0.3, 0.6],
+    "ambient.loop_crossfade_s": [2.0, 6.0],
+    "ambient.fade_in_s": [5.0],
+    "music.reverb_scale": [0.8, 1.2]
+  },
+  "protected": ["pipeline.max_retries", "mastering-profiles.json", "asset-registry.json", "dependency-register.json", "improvement-policy.json"]
+}

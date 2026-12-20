@@ -1,0 +1,8 @@
+{"briefs": [
+  {"id": "accept-music-cinematic", "engine": "music", "style": "cinematic", "duration": 75, "seed": 101, "variations": 3, "title": null},
+  {"id": "accept-ambient-ocean", "engine": "ambient", "preset": "deep_underwater", "duration": 120, "seed": 102, "variations": 3},
+  {"id": "accept-sleep-rain", "engine": "sleep", "preset": "sleep_brown_rain", "duration": 180, "seed": 103, "variations": 2},
+  {"id": "accept-noise-brown", "engine": "noise", "preset": "brown", "duration": 60, "seed": 104, "variations": 2, "loop": true},
+  {"id": "accept-game-pack", "engine": "game", "seed": 105, "variations": 3,
+   "game_assets": ["ui_click", "ui_hover", "button_confirm", "success", "failure", "pickup", "impact", "whoosh", "transition_riser", "stinger"]}
+]}

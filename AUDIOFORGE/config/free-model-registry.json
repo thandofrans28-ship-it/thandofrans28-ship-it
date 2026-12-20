@@ -1,0 +1,13 @@
+{
+  "_note": "Verified zero-cost model routes for research/review agents. A route is added ONLY after (1) its provider's free tier is confirmed on the provider's own pricing page, (2) no payment method is attached to that provider in OmniRoute, (3) a small test request succeeded and was recorded in reports/agent-performance.md. AUDIOFORGE never calls a route that is not listed here with verified_free=true, and never uses OmniRoute's automatic combos (README documents fallback across Subscription/API Key/Cheap/Free tiers).",
+  "checked_utc": "2026-12-04",
+  "omniroute": {
+    "repo": "https://github.com/cheaper-inference/OmniRoute",
+    "licence": "MIT",
+    "present_in_dev_environment": false,
+    "documented_free_only_mode": false,
+    "paid_fallback_risk": "YES - documented fallback across 4 provider tiers; only auto/subscription fails closed",
+    "documented_claude_code_integration": "MCP: `omniroute mcp enable --transport streamable-http` then `claude mcp add --transport http omniroute http://localhost:20128/api/mcp/stream --header \"Authorization: Bearer <key>\"` (from README; not executed here)"
+  },
+  "routes": []
+}

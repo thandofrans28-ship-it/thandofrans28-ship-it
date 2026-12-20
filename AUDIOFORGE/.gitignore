@@ -1,0 +1,19 @@
+# Generated output never goes into the (public) repo
+releases/*
+!releases/.gitkeep
+production/**/*
+!production/*/.gitkeep
+benchmarks/runs/
+logs/*
+!logs/.gitkeep
+assets/generated/*
+assets/quarantined/*
+models/*
+!models/README.md
+*.wav
+*.mp3
+*.mp4
+*.mid
+.venv/
+__pycache__/
+.pytest_cache/
