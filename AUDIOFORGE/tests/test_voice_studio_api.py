@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import json
+import sys
 import threading
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+
+import pytest
 
 from app.dashboard.server import H
 from app.desktop_launcher import find_app_browser
@@ -24,6 +27,8 @@ def test_voice_studio_api_list_and_synthesize():
             data = json.loads(resp.read().decode("utf-8"))
             assert "clips" in data
 
+        if sys.platform != "win32":
+            return  # the rest speaks through Windows' own System.Speech
         # 2. POST /api/voice/synthesize
         payload = json.dumps({"name": "pytest_voice", "rate": 0, "text": "AudioForge Studio voice check."}).encode("utf-8")
         preq = urllib.request.Request(
@@ -48,5 +53,6 @@ def test_voice_studio_api_list_and_synthesize():
         srv.server_close()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="looks for Edge or Chrome in Windows folders")
 def test_desktop_launcher_finds_browser():
     assert find_app_browser() is not None

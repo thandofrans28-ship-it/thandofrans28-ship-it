@@ -52,13 +52,13 @@ def available() -> bool:
 
 def load(threads: int = 2):
     """The loaded voice engine. Reuse it when reading many lines: loading takes several seconds."""
-    import sherpa_onnx
     d = model_dir()
     if d is None:
         raise FileNotFoundError("Kokoro model folder not found: set AUDIOFORGE_KOKORO_DIR or config/integrations.json")
     lexicon, rules = extra("lexicon"), extra("rules")
     if lexicon is None:
         raise FileNotFoundError("Kokoro needs lexicon-en-us.txt: set \"kokoro\".lexicon in config/integrations.json")
+    import sherpa_onnx
     cfg = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
         kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(
             model=str(d / "model.onnx"), voices=str(d / "voices.bin"), tokens=str(d / "tokens.txt"),
