@@ -3,5 +3,8 @@
   "soundfont": {
     "fluidsynth": "C:/tools/fluidsynth/v2.6.3/fluidsynth-v2.6.3-win10-x64-cpp11/bin/fluidsynth.exe",
     "sf2": "C:/tools/soundfonts/GeneralUser-GS-v2.0.3.sf2"
+  },
+  "kokoro": {
+    "model_dir": "C:/Users/thand/.paseo/models/local-speech/kokoro-en-v0_19"
   }
 }

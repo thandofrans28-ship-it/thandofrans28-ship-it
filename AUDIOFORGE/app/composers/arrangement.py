@@ -92,10 +92,12 @@ def write_parts(c: theory.Composition, rng, pr: dict, motif_a, motif_b) -> None:
             tones = theory.chord_tones(root, c.scale, deg, pr["sevenths"])
             if ab % bpc == 0 or b == 0 or prev_voicing is None:
                 prev_voicing = theory.voice_lead(prev_voicing, tones)
-                if "pad" in L:
+                if "pad" in L and c.style not in theory.GENRE_CHORDS:
                     dur = min(4.0 * (bpc - ab % bpc), end_beat - beat0)
                     for p in prev_voicing:
                         c.notes.append(theory.Note(beat0, dur, p, 0.45 + 0.2 * e, "pad"))
+            if "pad" in L:
+                c.notes.extend(theory.chord_hits(c.style, beat0, prev_voicing, e))
             if "bass" in L:
                 c.notes.extend(theory._bass_bar(c, rng, beat0, tones[0] - 12 if tones[0] - 12 >= 28 else tones[0], e))
             if "arp" in L:

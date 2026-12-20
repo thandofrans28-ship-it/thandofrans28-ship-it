@@ -72,7 +72,7 @@ PRESETS = {
                        bars_per_chord=2, drums="deep_house", roles={"pad": "keys", "melody": "keys_hi", "bass": "sub"},
                        density=0.4, reverb=0.3),
     "tech_house": dict(tempo=(123, 126), scales=["minor"], sevenths=False, swing=0.0, swing16=0.58,
-                       bars_per_chord=2, drums="tech_house", roles={"pad": "pad", "melody": "pluck", "bass": "bass"},
+                       bars_per_chord=2, drums="tech_house", roles={"pad": "keys", "melody": "pluck", "bass": "bass"},
                        density=0.35, reverb=0.15),
     "afro_house": dict(tempo=(118, 122), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.54,
                        bars_per_chord=2, drums="afro_house", roles={"pad": "pad", "melody": "bell", "bass": "bass",
@@ -85,7 +85,7 @@ PRESETS = {
                       density=0.5, reverb=0.2),
     # builds-and-drops presets (2026-12-12): form in app/composers/arrangement.py. Tempo sources in genres.py.
     "techno":    dict(tempo=(125, 140), scales=["minor", "dorian"], sevenths=False, swing=0.0, swing16=0.5,
-                      bars_per_chord=2, drums="techno", roles={"pad": "pad", "melody": "pluck", "bass": "bass",
+                      bars_per_chord=2, drums="techno", roles={"pad": "keys", "melody": "pluck", "bass": "bass",
                       "arp": "pluck"}, density=0.35, reverb=0.2, arrangement="edm"),
     "dnb":       dict(tempo=(170, 174), scales=["minor", "dorian"], sevenths=True, swing=0.0, swing16=0.5,
                       bars_per_chord=2, drums="dnb", roles={"pad": "strings", "melody": "lead", "bass": "bass",
@@ -196,10 +196,40 @@ RHYTHM_CELLS = [  # (onset, dur) in beats within one bar of 4
 ]
 
 
-def make_motif(rng, density: float) -> list[tuple[float, float, int]]:
+# Design choices (no source), 2026-12-20. Until then every genre below held one chord per change and drew its tune
+# from RHYTHM_CELLS, so chords and melody alone identified the genre 37 % of the time (scripts/genre_confusion.py).
+GENRE_CHORDS = {  # chord attacks per bar: (onset beat, duration beats). Not listed = one held chord.
+    "house": [(0.5, 0.4), (1.5, 0.4), (2.75, 0.5)],
+    "deep_house": [(0, 1.3), (1.75, 0.6), (3.0, 0.9)],
+    "tech_house": [(1.75, 0.25)],
+    "amapiano": [(0, 1.1), (1.75, 0.6), (3.25, 0.7)],
+    "ukg_2step": [(0, 0.3), (0.75, 0.3), (1.75, 0.3), (2.5, 0.5)],
+    "techno": [(0.75, 0.2), (1.5, 0.2), (2.25, 0.2)],
+    "lofi": [(0, 2.2), (2.5, 1.4)],
+    "chill": [(0, 0.9), (1, 0.9), (2, 0.9), (3, 0.9)],
+}
+GENRE_CELLS = {  # tune rhythms, same format as RHYTHM_CELLS
+    "house": [[(0, 0.5), (0.75, 0.5), (1.5, 0.5), (3, 0.75)], [(0, 0.5), (0.75, 0.25), (1.5, 0.75), (3, 0.5)]],
+    "deep_house": [[(1, 0.75), (2, 1.5)], [(1, 0.5), (2, 0.75), (2.75, 1.0)]],
+    "tech_house": [[(0, 0.2), (0.75, 0.2), (2.5, 0.2)], [(0, 0.2), (0.75, 0.2), (2.5, 0.2), (3.25, 0.2)]],
+    "afro_house": [[(0, 0.6), (0.75, 0.6), (1.5, 0.5), (2, 0.6), (2.75, 0.6), (3.5, 0.5)],
+                   [(0, 0.6), (0.75, 0.6), (1.5, 1.2), (2.75, 0.6), (3.5, 0.5)]],
+    "amapiano": [[(0.5, 0.5), (1.25, 0.5), (2.25, 1.0)], [(0.5, 0.5), (1.25, 0.75), (2.25, 0.5), (3, 0.5)]],
+    "gqom": [[(0, 0.3), (0.5, 0.3), (2, 0.3)], [(0, 0.3), (0.5, 0.3), (2, 0.3), (2.5, 0.3)]],
+    "ukg_2step": [[(0.25, 0.25), (1, 0.5), (1.75, 0.25), (3.25, 0.5)], [(0.25, 0.5), (1.75, 0.5), (2.25, 0.25), (3.25, 0.5)]],
+    "techno": [[(i * 0.5, 0.2) for i in range(8)], [(i * 0.5, 0.2) for i in (0, 1, 3, 4, 5, 7)]],
+    "dnb": [[(0, 3.0), (3, 1.0)], [(0, 2.0), (2, 2.0)]],
+    "lofi": [[(1.5, 0.5), (2, 0.5), (3.5, 0.5)], [(1.5, 0.5), (2.5, 0.5), (3.5, 0.5)]],
+    "chill": [[(0, 1), (1, 1), (2, 1), (3, 1)], [(0, 1), (1, 1), (2, 2)]],
+}
+
+
+def make_motif(rng, density: float, cells: list | None = None) -> list[tuple[float, float, int]]:
     """A one-bar motif: rhythm cell + scale-step contour (relative steps)."""
-    cell = RHYTHM_CELLS[int(rng.integers(len(RHYTHM_CELLS)))]
-    if density < 0.4 and len(cell) > 3:
+    own = cells is not None
+    cells = cells or RHYTHM_CELLS
+    cell = cells[int(rng.integers(len(cells)))]
+    if not own and density < 0.4 and len(cell) > 3:
         cell = [cell[i] for i in sorted(rng.choice(len(cell), 3, replace=False))]
     steps, cur = [], 0
     for _ in cell:
@@ -274,7 +304,8 @@ def compose(style: str, seed: int, target_seconds: float = 90.0, bars_override: 
             per[1 + i % max(1, len(plan) - 2)] += 1
         sections = [(name, n * cycle) for name, n in zip(plan, per) if n > 0]
     title = f"{ADJ[int(rng.integers(len(ADJ)))]} {NOUN[int(rng.integers(len(NOUN)))]}"
-    motif_a, motif_b = make_motif(rng, pr["density"]), make_motif(rng, pr["density"])
+    cells = GENRE_CELLS.get(style)
+    motif_a, motif_b = make_motif(rng, pr["density"], cells), make_motif(rng, pr["density"], cells)
     comp = Composition(title=title, style=style, tempo=tempo, key_root=key_root, scale=scale, progression=prog,
                        progression_roman=[ROMAN[d] for d in prog], sections=sections, motif=motif_a,
                        roles=dict(pr["roles"]), swing=pr["swing"], swing16=pr.get("swing16", 0.5))
@@ -326,9 +357,10 @@ def _write_parts(c: Composition, rng, pr, motif_a, motif_b, var: dict):
                                      i * .18 if c.style == "guitar_instrumental" else 0)
                             c.notes.append(Note(beat0 + offset / 4 + delay, duration / 4 - delay,
                                                 pitch, (.4 + .2 * energy) * (.86 if offset else 1), "pad"))
-                else:
+                elif c.style not in GENRE_CHORDS:
                     for p in v:
                         c.notes.append(Note(beat0, 4.0 * bpc, p, 0.45 + 0.2 * energy, "pad"))
+            c.notes.extend(chord_hits(c.style, beat0, prev_voicing, energy))
             # bass
             if "bass" in has and sec != "intro" or (sec == "intro" and energy > 0.5):
                 c.notes.extend(_bass_bar(c, rng, beat0, tones[0] - 12 if tones[0] - 12 >= 28 else tones[0], energy))
@@ -363,6 +395,12 @@ def _write_parts(c: Composition, rng, pr, motif_a, motif_b, var: dict):
             elif pr["drums"] and sec == "break" and rng.uniform() < 0.5:
                 c.notes.append(Note(beat0, 0.25, 42, 0.25, "drums"))
         bar += nbars
+
+
+def chord_hits(style, beat0, voicing, energy):
+    """One bar of the genre's chord rhythm; empty for genres that hold their chords."""
+    return [Note(beat0 + o, d, p, (0.45 + 0.2 * energy) * (1.0 if o == 0 else 0.9), "pad")
+            for o, d in GENRE_CHORDS.get(style, ()) for p in voicing]
 
 
 def _bass_bar(c, rng, beat0, root_pitch, energy):

@@ -31,13 +31,15 @@ def _in(c, sec, track=None, pitch=None):
 # Note-level fingerprints of every preset that existed before the arrangement engine (compose(style, 1, 30)),
 # taken from commit 2f1bbf7 and checked equal to the new code on 2026-12-12. A change here changes the stable
 # baseline: do it on purpose or not at all.
+# 2026-12-20: nine genres re-taken on purpose when they got their own chord and tune rhythms (theory.GENRE_CHORDS,
+# GENRE_CELLS). The other seven still match 2f1bbf7.
 BASELINE = {
-    "afro_house": "fab531dc062e27d8", "amapiano": "715cc65422137ba6", "ambient": "8acbc7aeb670573b",
-    "atmospheric": "bcd0f98a3c1b689f", "background": "ad748818cd1c4212", "chill": "da2f334864c63bf6",
-    "cinematic": "8551e11ad1d542d6", "deep_house": "82f38221d1759164", "electronic": "ac0e56f5c76acc82",
-    "focus": "61f1d46f07476da4", "game": "1038f0b4849b83b4", "gqom": "2912abe043599eeb",
-    "house": "89a00cf001f171ba", "lofi": "909bce42a9bbc77b", "tech_house": "32ac3b0170fda70e",
-    "ukg_2step": "646481ec9d81cc80",
+    "afro_house": "b006cb36a734db61", "amapiano": "c4d437c3b6aadc94", "ambient": "8acbc7aeb670573b",
+    "atmospheric": "bcd0f98a3c1b689f", "background": "ad748818cd1c4212", "chill": "6e010615f0fa9839",
+    "cinematic": "8551e11ad1d542d6", "deep_house": "d50fbbea2a79fe6a", "electronic": "ac0e56f5c76acc82",
+    "focus": "61f1d46f07476da4", "game": "1038f0b4849b83b4", "gqom": "131e56851f846c3f",
+    "house": "32687a74c7f87ea9", "lofi": "0a78022a93f193ef", "tech_house": "680c4b7b2cdc6bfd",
+    "ukg_2step": "57e2d8154069e36d",
 }
 
 

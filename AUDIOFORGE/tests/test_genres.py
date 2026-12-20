@@ -70,3 +70,12 @@ def test_amapiano_log_drum_bass_sits_off_the_beat():
     assert theory.PRESETS["amapiano"]["roles"]["bass"] == "logdrum"
     lo, hi = theory.PRESETS["amapiano"]["tempo"]
     assert lo <= c.tempo <= hi
+
+
+@pytest.mark.parametrize("scope", ["all parts", "no drums", "chords and melody"])
+def test_genres_are_not_mistaken_for_each_other(scope):
+    """Fails when two genres sound alike on paper. Says nothing about authenticity: that needs a listener."""
+    from scripts.genre_confusion import GENRES, SCOPES, confusion
+    m = confusion(SCOPES[scope], range(1, 7))
+    worst = {GENRES[i]: int(m[i, i]) for i in range(len(GENRES)) if m[i, i] < 5}
+    assert not worst, f"{scope}: right out of 6 = {worst}"
